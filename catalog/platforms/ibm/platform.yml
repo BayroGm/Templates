@@ -1,0 +1,13 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_platform / generate_login_script / generate_after_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: ibm
+owner: equipo-soporte
+status: stable
+runner_tag: "$RUNNER_IBM"
+includes:
+  - /cloud/ibm/ibm-login.yml
+  - /cloud/ibm/ibm-get-ingress.yml
+scripts:
+  login: login.snip
+  after: after.snip
+  identify: identify.snip

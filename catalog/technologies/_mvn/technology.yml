@@ -1,0 +1,12 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_for_package_manager).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: _mvn
+owner: equipo-soporte
+status: stable
+abstract: true
+description: Base comun de la familia mvn; no se usa directo en TEC_BUILD.
+includes:
+  - /application/anchors/mvn/maven-package.yml
+  - /application/anchors/mvn/maven-test.yml
+  - /application/anchors/mvn/maven-deploy.yml
+  - /application/anchors/mulesoft/mulesoft-deploy.yml

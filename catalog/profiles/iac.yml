@@ -1,0 +1,15 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: iac
+owner: equipo-soporte
+status: stable
+description: Infraestructura como codigo (preview, apply, destroy).
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: if-apply-dast
+requires_tec_build: false
+builds_image: false
+message: Archivos de configuración kubernetes o IaC
+includes:
+  - general-jobs
+  - security
+security:
+  sast_sca_placeholder: false

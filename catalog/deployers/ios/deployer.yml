@@ -1,0 +1,8 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: ios
+owner: equipo-soporte
+status: stable
+description: Apps iOS, genera los jobs deploy-<name> y push-ipa.
+includes:
+  - /application/anchors/ios/ios-anchors.yml

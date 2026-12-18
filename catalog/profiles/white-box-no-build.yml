@@ -1,0 +1,12 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: white-box-no-build
+owner: equipo-soporte
+status: stable
+description: Escaneo de caja blanca sin compilar.
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: enable
+requires_tec_build: true
+builds_image: false
+includes:
+  - general-jobs
+  - security

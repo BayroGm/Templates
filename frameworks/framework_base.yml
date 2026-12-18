@@ -139,8 +139,16 @@ Assembling:
         exit 0
       fi
 
-      python3 cicd.py
-     
+      # Generador v2 (generator/ + catalog/). Si no esta disponible o falla por un error interno,
+      # bootstrap.sh usa el cicd.py descargado arriba. DSO_GENERATOR=legacy fuerza el generador anterior.
+      curl -s -o dso-bootstrap.sh -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+        "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/generator%2Fbootstrap.sh/raw?ref=${CI_BRANCH_PREV:-main}" || true
+      if [ "${DSO_GENERATOR:-v2}" != "legacy" ] && [ -s dso-bootstrap.sh ] && head -n 1 dso-bootstrap.sh | grep -q '^#!'; then
+        sh dso-bootstrap.sh
+      else
+        python3 cicd.py
+      fi
+
   needs:
     - job: prepare
       optional: true

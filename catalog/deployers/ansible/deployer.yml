@@ -1,0 +1,10 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: ansible
+owner: equipo-soporte
+status: stable
+includes:
+  - /application/anchors/ansible/job-template-launch.yml
+scripts:
+  deploy:
+    "*": deploy.snip

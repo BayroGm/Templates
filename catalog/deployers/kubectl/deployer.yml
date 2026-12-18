@@ -1,0 +1,10 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: kubectl
+owner: equipo-soporte
+status: stable
+description: Solo define scripts de delete y rollback.
+includes: []
+scripts:
+  delete: delete.snip
+  rollback: rollback.snip

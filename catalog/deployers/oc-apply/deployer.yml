@@ -1,0 +1,12 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: oc-apply
+owner: equipo-soporte
+status: stable
+includes:
+  - /general/openshift/anchors/oc-apply.yml
+scripts:
+  deploy:
+    any: deploy.snip
+behavior:
+  deploy_rules: yaml-directory-changes

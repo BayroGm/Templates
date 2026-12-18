@@ -1,0 +1,16 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: vertex-ai
+owner: equipo-soporte
+status: stable
+description: Compila y publica pipelines de Vertex AI. Sin DAST.
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: disable
+requires_tec_build: true
+builds_image: true
+includes:
+  - general-jobs
+  - security
+  - package-manager
+jobs:
+  - delete-features
+  - ci-script

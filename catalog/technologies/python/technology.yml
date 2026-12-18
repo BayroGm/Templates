@@ -1,0 +1,9 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_for_package_manager).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: python
+owner: equipo-soporte
+status: stable
+includes:
+  - /application/anchors/python/python_anchor.yml
+# Anchors que usa el generador (deben existir en los includes):
+#   build: .build-python  unit-test: .unit-test-python  deploy-artifacts: .deploy-python

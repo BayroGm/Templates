@@ -1,0 +1,4 @@
+      - echo "Generando rollout dinámico"
+      - curl -o rollout.py -k -H "PRIVATE-TOKEN $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/general%2Fgitlab%2Frollout.py/raw?ref=main"
+      - python3 rollout.py "$REVISION" "$DEPLOYMENT_NAME" "$OC_NAMESPACE" "$OPENSHIFT_SERVER" "$OC_DEPLOYMENT_TYPE" "$OPENSHIFT_TOKEN" "$CLUSTER_NAME"
+  

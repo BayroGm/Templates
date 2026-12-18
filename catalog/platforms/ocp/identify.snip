@@ -1,0 +1,5 @@
+      - echo "Identify deploy en OCP"
+      - !reference [.oc-identify-bg, script]
+      - sed -i "s|ROLLBACKBLUEGREEN|$DEPLOY_PREV|g" "pipe-bluegreen-{name}.yml"
+      - sed -i "s|BLUEGREEN|$DEPLOY_ACTUAL|g" "pipe-bluegreen-{name}.yml"
+      - echo "Cambios EXITOSOS" 

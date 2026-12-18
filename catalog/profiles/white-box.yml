@@ -1,0 +1,17 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: white-box
+owner: equipo-soporte
+status: stable
+description: Compila y escanea en caja blanca, sin construir imagen.
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: disable
+requires_tec_build: true
+include_prefix: newline   # compatibilidad: estos perfiles abren el include con un salto de linea sin espacio
+builds_image: false
+includes:
+  - general-jobs
+  - security
+  - package-manager
+jobs:
+  - delete-features
+  - ci-script

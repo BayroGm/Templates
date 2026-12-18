@@ -1,0 +1,15 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: tag-image
+owner: equipo-soporte
+status: stable
+description: Re-etiqueta y publica imagenes entre ambientes, sin compilar.
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: keep
+requires_tec_build: false
+legacy_empty_include: true   # compatibilidad: el pipeline actual abre con un include vacio
+includes:
+  - prepare
+  - file:/general/podman/push-images-environments.yml
+  - default-rules
+  - file:/general/quay/credentials.yml
+  - project-factory

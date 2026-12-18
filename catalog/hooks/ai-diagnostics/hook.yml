@@ -1,0 +1,30 @@
+# Hook de error: cuando un job falla, manda su log (recortado y con secretos ocultos) a la IA
+# y escribe en el mismo log el diagnostico: resumen, causa probable, evidencia y solucion.
+# El script es el de siempre: /general/gitlab/ai-diagnostics.yml (.ai-diagnostics).
+name: ai-diagnostics
+owner: equipo-soporte
+status: experimental
+description: Diagnostico con IA del log de los jobs que fallan.
+
+# Apagado por defecto. Se prende con la variable APPLY_AI_DIAGNOSTICS=true (proyecto o grupo).
+enabled_by: APPLY_AI_DIAGNOSTICS
+when: failure
+
+includes:
+  - /general/gitlab/ai-diagnostics.yml
+
+# Lo que se agrega al after_script de los jobs.
+after_script: [.ai-diagnostics, after_script]
+
+# Un !reference al after_script no trae las variables de .ai-diagnostics: el generador las declara
+# como variables globales del pipeline hijo. Las variables de proyecto o grupo con el mismo nombre
+# tienen prioridad. AI_API_TOKEN NO va aqui: debe ser una variable protegida y enmascarada del grupo.
+variables:
+  AI_URL: "https://redhataiqwen3-coder-480b-a35b-code-assistant.apps.aisblab-1.ocp.banorte.com/v1/chat/completions"
+  AI_MODEL: "redhataiqwen3-coder-480b-a35b"
+
+# Donde se aplica:
+#  - jobs que escribe el generador: en su after_script, despues del estado ✔/✖
+#  - el resto de jobs del pipeline hijo: con default.after_script
+#  - no aplica a jobs que ya traen su propio after_script (GitLab no mezcla), por ejemplo
+#    dast-appscan, que corre en PowerShell en $RUNNER_DAST

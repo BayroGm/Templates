@@ -1,0 +1,9 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: terraform
+owner: equipo-soporte
+status: stable
+description: Infraestructura como codigo con ci iac. Jobs preview, apply y destroy.
+includes: []
+iac_includes:
+  - /cloud/terraform/terraform.yml

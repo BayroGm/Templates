@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiki del pipeline dinámico</title>
+<meta name="claude:search" content="Documentación tipo wiki de una propuesta de rediseño para un generador de pipelines de GitLab CI basado en un catálogo de piezas y scripts por paso. Explica paso a paso cómo un archivo del catálogo se vuelve un job, los flujos del equipo de desarrollo, del equipo de soporte y de administración, recetas para agregar tecnologías, deployers y plataformas, y los flujos de mantenimiento entre ramas (como golden-image) con su trigger.sh. Página larga con índice de secciones, diagramas y bloques de código copiables.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3efed);--muted:light-dark(#5a5654,#b9b0ab);--line:light-dark(#e4e0de,#2e2724);--soft:light-dark(#f6f3f1,#1c1512);--acc:#ff4a1c;--acc-ink:light-dark(#c2310d,#ff7a55);--code:light-dark(#f4f1ef,#1a1310)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(36px,5.4vw,56px)}
+h2{font-size:clamp(30px,3.6vw,44px);margin-top:.2em}
+h3{font-size:clamp(21px,2.2vw,26px);margin-top:1.4em}
+p,li{max-width:72ch}
+a{color:var(--acc-ink)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:14px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:16px;border-radius:8px;overflow-x:auto;line-height:1.5;margin:0}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--soft)}
+.notice{background:var(--ink);color:var(--bg);font-size:14px;padding:8px max(5vw,16px)}
+.notice b{color:var(--acc)}
+.notice code{background:transparent;color:inherit;padding:0}
+.hero figure code{background:rgba(255,255,255,.2);color:#fff}
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:min(88vh,760px)}
+.hero .txt{padding:clamp(32px,5vw,72px) max(5vw,16px);display:flex;flex-direction:column;justify-content:center;gap:18px}
+.hero .lead{font-size:clamp(17px,1.6vw,20px);color:var(--muted)}
+.rules{display:grid;gap:10px;margin:8px 0 0;padding:0;list-style:none}
+.rules li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:baseline;font-size:17px}
+.rules b{font-family:"Sofia Sans Condensed",sans-serif;font-size:22px;color:var(--acc-ink)}
+.hero figure{margin:0;background:var(--acc);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:clamp(20px,3vw,44px)}
+.hero svg{width:100%;height:auto;max-height:640px}
+.hero figcaption{font-size:14px;margin-top:10px;opacity:.95}
+@media(max-width:860px){.hero{grid-template-columns:1fr;min-height:0}}
+/* nav */
+nav.scroll{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px max(5vw,16px);white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);font-size:14px;font-weight:600;padding:10px 12px;border-radius:6px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--soft)}
+nav.scroll a.on{background:var(--ink);color:var(--bg)}
+@media(max-width:900px){nav.scroll{position:static}}
+.scroll{overflow-x:auto}
+/* grids */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;margin-top:20px}
+.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-top:20px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+.alt .card{background:var(--bg)}
+.card h3{margin-top:0}
+.card p{margin:.3em 0}
+.big{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:44px;line-height:1;color:var(--acc-ink)}
+/* steps */
+ol.steps{list-style:none;padding:0;margin:20px 0;counter-reset:s;display:grid;gap:0}
+ol.steps>li{counter-increment:s;display:grid;grid-template-columns:48px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line);max-width:none}
+ol.steps>li::before{content:counter(s);font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:30px;line-height:1;color:var(--acc-ink)}
+ol.steps>li>div>b:first-child{display:block;font-size:17px;margin-bottom:2px}
+ol.steps p{margin:.25em 0}
+/* lanes */
+.lane{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.lane span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
+.lane span.k{background:var(--acc);border-color:var(--acc);color:#fff}
+.lane i{font-style:normal;color:var(--muted)}
+/* tables */
+.tw{overflow-x:auto;margin-top:16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;background:var(--soft)}
+.alt th{background:var(--bg)}
+/* code block with copy */
+.code{position:relative;margin:14px 0}
+.code .lbl{font-size:13px;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.code button{font:600 13px "Instrument Sans",sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:8px 12px;min-height:36px;cursor:pointer}
+.code button:focus-visible,nav.scroll a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.warn{border-left:4px solid var(--acc);background:var(--soft);padding:14px 18px;border-radius:0 8px 8px 0;margin:16px 0}
+.recipe{border-top:3px solid var(--ink);padding-top:12px;margin-top:36px}
+.tag{display:inline-block;font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:4px;padding:1px 8px;margin-right:6px;color:var(--muted)}
+.tag.n{border-color:var(--acc);color:var(--acc-ink)}
+figure.dia{margin:20px 0}
+figure.dia svg{width:100%;height:auto;max-width:980px;display:block}
+figure.dia figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+footer{font-size:14px;color:var(--muted)}
+.term{background:#1e1f22;color:#e5e7eb;border-radius:10px;margin:16px 0;overflow-x:auto}
+.term pre{background:none;color:inherit;font-size:13px;line-height:1.5}
+.t-c{color:#67e8f9}.t-m{color:#c084fc}.t-g{color:#4ade80;font-weight:700}.t-y{color:#facc15;font-weight:700}.t-b{color:#93c5fd;font-weight:700}.t-d{opacity:.7}
+.band+.band:not(.alt){border-top:1px solid var(--line)}
+.lead-p{font-size:18px}
+h4{font-size:17px;margin:1.6em 0 .3em}
+ol.mini{margin:.6em 0 0;padding-left:1.3em}
+ol.mini li{margin:.2em 0}
+.trio{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:20px}
+.trio .card{border-top:4px solid var(--acc)}
+.trio .file{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:600;font-size:15px;color:var(--acc-ink)}
+.trio .q{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:28px;line-height:1;margin:.2em 0 .3em}
+.ok{color:light-dark(#1f7a3a,#6fd08c);font-weight:700}
+.no{color:var(--acc-ink);font-weight:700}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<div class="notice"><b>Fase 1 implementada.</b> El generador v2 con catálogo, el log nuevo y el respaldo automático ya existen (rama <code>refactor/generador-catalogo</code>, pendiente de probar en el lab). El resto de la wiki es el diseño completo: mira <a href="#hoy" style="color:inherit">Implementado hoy</a> para saber qué ya corre.</div>
+
+<header class="hero">
+  <div class="txt">
+    <h1>Cómo funciona el pipeline dinámico</h1>
+    <p class="lead">Un generador lee <code>CONFIG_CICD</code>, toma piezas de un catálogo y arma un pipeline de jobs delgados. Cada job descarga y ejecuta un script <code>.sh</code>. Cuatro reglas explican casi todo:</p>
+    <ul class="rules">
+      <li><b>Agregar</b><span>Crear una carpeta en <code>catalog/</code> con un manifiesto y sus <code>.sh</code>. Sin tocar Python.</span></li>
+      <li><b>Arreglar</b><span>Corregir el <code>.sh</code>, publicar un patch y darle <em>Retry</em> solo al job que falló.</span></li>
+      <li><b>Automatizar</b><span>Un proceso entre ramas (como golden-image) es un flujo: <code>flow.yml</code> con datos, <code>trigger.sh</code> decide cuándo y <code>run.sh</code> hace el trabajo.</span></li>
+      <li><b>Administrar</b><span>Todo lo que existe se lista solo en <code>CATALOG.md</code>; todo lo que cambia, en el <code>CHANGELOG</code>.</span></li>
+    </ul>
+  </div>
+  <figure>
+    <svg viewBox="0 0 620 560" role="img" aria-label="CONFIG_CICD entra al generador, que busca piezas en el catálogo por nombre, escribe jobs delgados, y cada job descarga su script en cada intento" font-family="Instrument Sans, sans-serif" font-size="14" fill="none" stroke="currentColor">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
+      <g stroke-width="2">
+        <rect x="20" y="20" width="250" height="64" rx="8"/>
+        <rect x="20" y="150" width="250" height="78" rx="8" fill="#fff" stroke="#fff"/>
+        <rect x="350" y="120" width="250" height="200" rx="8" stroke-dasharray="6 5"/>
+        <rect x="20" y="294" width="250" height="96" rx="8"/>
+        <rect x="20" y="456" width="250" height="78" rx="8" fill="#fff" stroke="#fff"/>
+        <rect x="350" y="456" width="250" height="78" rx="8"/>
+        <line x1="145" y1="84" x2="145" y2="146" marker-end="url(#ar)"/>
+        <line x1="270" y1="189" x2="346" y2="189" marker-end="url(#ar)"/>
+        <line x1="145" y1="228" x2="145" y2="290" marker-end="url(#ar)"/>
+        <line x1="145" y1="390" x2="145" y2="452" marker-end="url(#ar)"/>
+        <line x1="346" y1="495" x2="274" y2="495" marker-end="url(#ar)"/>
+      </g>
+      <g fill="currentColor" stroke="none">
+        <text x="36" y="47" font-weight="700" font-size="16">CONFIG_CICD</text>
+        <text x="36" y="70">+ TEC_BUILD, APPLY_*</text>
+        <text x="153" y="122">lee</text>
+        <text x="282" y="180">busca por</text>
+        <text x="282" y="214">nombre</text>
+        <text x="153" y="266">escribe</text>
+        <text x="153" y="428">cada job</text>
+        <text x="282" y="486">descarga</text>
+        <text x="282" y="520">en cada intento</text>
+        <text x="366" y="148" font-weight="700" font-size="16">catalog/</text>
+        <text x="366" y="180">profiles/source-code.yml</text>
+        <text x="366" y="206">technologies/go/</text>
+        <text x="366" y="232">deployers/helm/</text>
+        <text x="366" y="258">platforms/ocp/</text>
+        <text x="366" y="284">scanners/clair/</text>
+        <text x="36" y="322" font-weight="700" font-size="16">ci-cd-pipeline.yml</text>
+        <text x="36" y="348">build · unit-test · scans</text>
+        <text x="36" y="372">deploy-dev-1 · verify</text>
+        <text x="366" y="484" font-weight="700" font-size="16">canal stable</text>
+        <text x="366" y="510">technologies/go/build.sh</text>
+      </g>
+      <g fill="#ff4a1c" stroke="none">
+        <text x="36" y="180" font-weight="700" font-size="16">Generador</text>
+        <text x="36" y="206">job Assembling</text>
+        <text x="36" y="486" font-weight="700" font-size="16">run-step.sh</text>
+        <text x="36" y="512">ejecuta, registra versión</text>
+      </g>
+    </svg>
+    <figcaption>El generador no sabe nada de Go ni de helm: solo encuentra carpetas por su nombre. La lógica real vive en los scripts, que se descargan cada vez que el job corre. Por eso un Retry toma el arreglo.</figcaption>
+  </figure>
+</header>
+
+<nav class="scroll" aria-label="Secciones">
+  <a href="#hoy">Implementado hoy</a>
+  <a href="#empieza">Empieza aquí</a>
+  <a href="#porque">Por qué</a>
+  <a href="#conceptos">Conceptos</a>
+  <a href="#mecanismo">Paso a paso</a>
+  <a href="#estructura">Estructura</a>
+  <a href="#contratos">Contratos</a>
+  <a href="#donde">Dónde va cada cosa</a>
+  <a href="#flujos">Flujos</a>
+  <a href="#desarrollo">Equipo desarrollo</a>
+  <a href="#soporte">Equipo soporte</a>
+  <a href="#ciclo">Dueños y estados</a>
+  <a href="#admin">Administración</a>
+  <a href="#canales">Versiones</a>
+  <a href="#recetas">Recetas</a>
+  <a href="#seguridad">Seguridad</a>
+  <a href="#migracion">Migración</a>
+  <a href="#faq">Preguntas</a>
+</nav>
+
+<section class="band" id="hoy"><div class="wrap">
+  <h2>Implementado hoy: generador v2 (fase 1)</h2>
+  <p class="lead-p">La primera fase ya está construida en la rama <code>refactor/generador-catalogo</code>. <code>Assembling</code> arma el pipeline con el <b>generador v2</b> leyendo <code>catalog/</code>, en lugar de las cadenas de <code>if/elif</code> de <code>scripts/cicd.py</code>. <b>El pipeline que sale es el mismo</b>: mismos stages, nombres de jobs, scripts, anchors, tokens y variables. Lo único nuevo que ve un proyecto es el log.</p>
+
+  <div class="cols3">
+    <div class="card"><div class="big">251/251</div><p>combinaciones de <code>ci</code>, tecnología, deployer, plataforma, estrategia y banderas generan <b>el mismo YAML</b> que <code>scripts/cicd.py</code>.</p></div>
+    <div class="card"><div class="big">0</div><p>cambios en stages, nombres de jobs, scripts de anchors o tokens. En <code>framework_base.yml</code> solo cambió la línea que corre el generador.</p></div>
+    <div class="card"><div class="big">1 variable</div><p><code>DSO_GENERATOR=legacy</code> regresa al generador anterior sin tocar templates. Si la v2 falla por dentro, el respaldo es automático.</p></div>
+  </div>
+
+  <h3>Qué ya existe y qué sigue siendo diseño</h3>
+  <p>El resto de esta wiki describe el <b>diseño completo</b>. Esta tabla dice qué partes ya corren:</p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Parte</th><th>Estado</th><th>Dónde</th></tr></thead>
+    <tbody>
+      <tr><td>Generador que lee el catálogo</td><td><span class="ok">Implementado</span></td><td><code>generator/cicd.py</code>, <code>generator/dso/</code></td></tr>
+      <tr><td>Perfiles, tecnologías, deployers, plataformas, escáneres</td><td><span class="ok">Implementado</span></td><td><code>catalog/</code> (fragmentos <code>.snip</code>, no <code>.sh</code> todavía)</td></tr>
+      <tr><td>Log nuevo: logo, versión, colores, secciones colapsables</td><td><span class="ok">Implementado</span></td><td><code>Assembling</code> y los jobs que escribe el generador</td></tr>
+      <tr><td>Respaldo automático y apagado de emergencia</td><td><span class="ok">Implementado</span></td><td><code>generator/bootstrap.sh</code></td></tr>
+      <tr><td>Modo sombra</td><td><span class="ok">Implementado</span></td><td><code>DSO_SHADOW=true</code></td></tr>
+      <tr><td>Hooks (diagnóstico con IA cuando un job falla)</td><td><span class="ok">Implementado</span>, experimental</td><td><code>catalog/hooks/ai-diagnostics/</code></td></tr>
+      <tr><td>Prueba de paridad</td><td><span class="ok">Implementado</span></td><td><code>generator/tests/parity.py</code></td></tr>
+      <tr><td>Un <code>.sh</code> por paso y <code>run-step.sh</code> (el Retry toma el arreglo)</td><td><span class="no">Siguiente fase</span></td><td>Hoy los scripts siguen en los anchors YAML</td></tr>
+      <tr><td>Flujos (<code>flow.yml</code>, <code>trigger.sh</code>, <code>run.sh</code>), golden-image</td><td><span class="no">Siguiente fase</span></td><td>Diseño en <a href="#flujos">Flujos</a></td></tr>
+      <tr><td>Estrategias como pieza, canales <code>canary</code>/<code>stable</code>, <code>CATALOG.md</code>, <code>catalog list</code>/<code>diff</code>, schema, fixtures</td><td><span class="no">Siguiente fase</span></td><td>Diseño en esta wiki</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Cómo corre hoy</h3>
+  <ol class="steps">
+    <li><div><b>Assembling descarga <code>cicd.py</code> como siempre</b><p>Sin cambios: la misma descarga por API con <code>ACCESS_TOKEN</code> y la misma ref (<code>CI_BRANCH_PREV</code> o <code>main</code>).</p></div></li>
+    <li><div><b>Descarga <code>generator/bootstrap.sh</code></b><p>Si no existe o <code>DSO_GENERATOR=legacy</code>, corre <code>python3 cicd.py</code> como antes.</p></div></li>
+    <li><div><b>El bootstrap baja <code>generator/</code> y <code>catalog/</code></b><p>Por el endpoint de archive de la API, a la carpeta <code>.dso/</code>. La carpeta no entra en los artifacts, que siguen siendo <code>"*.yml"</code> de la raíz.</p></div></li>
+    <li><div><b>Corre <code>python3 .dso/generator/cicd.py</code></b><p>Escribe <code>ci-cd-pipeline.yml</code> y, según el caso, <code>pipe-rollback.yml</code>, <code>pipe-rollout*.yml</code> y <code>pipe-bluegreen-&lt;cluster&gt;.yml</code>, con los mismos nombres de siempre.</p></div></li>
+    <li><div><b>Si algo falla, usa el generador anterior</b><p>Pasa cuando la descarga falla o cuando la v2 sale con código <b>70</b> (error interno o catálogo dañado). Un error de configuración (<code>TEC_BUILD</code> faltante, JSON inválido) sale con código <b>1</b>, igual que antes, ahora en una caja que dice qué revisar.</p></div></li>
+    <li><div><b><code>Launch</code> dispara el pipeline hijo</b><p>Sin cambios.</p></div></li>
+  </ol>
+
+  <h3>Estructura real del catálogo</h3>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>templates-ci/ (fase 1)</span><button type="button" data-copy>Copiar</button></div><pre><code>generator/
+├── bootstrap.sh          # lo llama Assembling; respaldo a cicd.py
+├── cicd.py               # entrada: logo, secciones, códigos 0/1/70
+├── VERSION               # 2.0.0, se muestra en los logs
+├── dso/                  # pipeline, jobs, includes, catálogo, log
+└── tests/parity.py       # compara contra scripts/cicd.py
+catalog/
+├── README.md             # lo que está implementado (fuente de verdad)
+├── profiles/&lt;ci&gt;.yml     # 14 perfiles, uno por valor de ci
+├── technologies/&lt;tec&gt;/   # 23 (_mvn, _npm, _pnpm son bases)
+├── deployers/&lt;type&gt;/    # 26, con deployer.yml + *.snip
+├── platforms/&lt;p&gt;/       # 10, con platform.yml + *.snip
+├── scanners/scanners.yml
+├── core/general-jobs.yml + core/snippets/*.snip
+└── hooks/ai-diagnostics/hook.yml
+runtime/log/dso-log.sh    # funciones de log para .sh futuros</code></pre></div>
+    <div>
+      <h3 style="margin-top:0">Qué es un <code>.snip</code></h3>
+      <p>Es el fragmento de YAML que antes estaba dentro de una función de <code>cicd.py</code> (login de OCP, deploy de helm, rollback de newapp…). Se pega <b>tal cual</b>, con la misma indentación, para que el pipeline no cambie ni un espacio. En la siguiente fase cada fragmento se vuelve un <code>.sh</code>.</p>
+      <h3>Elegir el deploy por plataforma</h3>
+      <p>En <code>deployer.yml</code>, <code>scripts.deploy</code> se resuelve en este orden: plataforma exacta (<code>gcp</code>) → <code>"*"</code> (cualquier plataforma menos <code>NA</code>) → <code>any</code> → el default de <code>core/snippets/</code>.</p>
+      <h3><code>behavior</code>: lo que antes era un <code>if</code> por nombre</h3>
+      <p><code>deploy_job: trigger</code>, <code>deploy_rules: yaml-directory-changes</code>, <code>multijob_rules: storage-dir-changes</code>, <code>deploy_without_platform</code>, <code>rollback_job: false</code> y <code>dynamic_rollout</code>. Ya no hay nombres de tipos escritos en el código.</p>
+    </div>
+  </div>
+
+  <h3 id="logs">El log nuevo</h3>
+  <p><b>Assembling</b> abre con el logo de DevSecOps, la versión del generador y la ref y commit de templates. Después vienen secciones colapsables (▸) que se abren con un clic: configuración, etapa CI, etapa CD, resumen de jobs y piezas usadas, y el YAML final con los valores sensibles ocultos.</p>
+  <div class="term" role="img" aria-label="Ejemplo del log de Assembling"><pre><span class="t-c">  ____             ____             ___
+ |  _ \  _____   _/ ___|  ___  ___ / _ \ _ __  ___
+ | | | |/ _ \ \ / /\___ \ / _ \/ __| | | | '_ \/ __|
+ | |_| |  __/\ V /  ___) |  __/ (__| |_| | |_) \__ \
+ |____/ \___| \_/  |____/ \___|\___|\___/| .__/|___/</span>
+<span class="t-m">  ══════════════════════════════════════════════════════════</span>
+   <b>Templates CI</b>  ·  <span class="t-g">Pipeline dinámico v2.0.0</span>  ·  <span class="t-y">¡Actualizado!</span>
+   <span class="t-c">generador v2 + catálogo  ·  ref main @ 6b9afe7c</span>
+<span class="t-m">  ══════════════════════════════════════════════════════════</span>
+<span class="t-b">▸ 📦 Generador y catálogo</span>
+<span class="t-b">▸ ⚙ Configuración (CONFIG_CICD)</span>
+<span class="t-b">▾ 🧱 Etapa CI: includes y jobs de build</span>
+  <span class="t-c">→</span> Rama 'dev' → perfil ci 'source-code'
+  <span class="t-c">ℹ</span> <span class="t-d">El anchor del build es :mvn-java</span>
+<span class="t-b">▾ 🚀 Etapa CD: despliegue</span>
+  <span class="t-c">→</span> CD de la rama 'dev': type 'helm', platform 'ocp', modo 'single-job'
+<span class="t-b">▾ 📋 Resumen</span>      Jobs definidos  14   ·   perfil source-code · tecnologia mvn-java · deployer helm · plataforma ocp
+<span class="t-b">▸ 📄 Contenido de ci-cd-pipeline.yml (valores sensibles ocultos)</span>
+  <span class="t-g">✔ Pipeline generado con Templates CI v2.0.0</span></pre></div>
+  <p>Los <b>jobs que escribe el generador</b> (deploy, delete, rollback, blue-green, IaC, check-cd, rollout-assembler) también abren con el logo y la versión. Cada paso va en su sección (▶ Login, ▶ Despliegue, ▶ Post-despliegue, ▶ Rollout) y al final el job dice ✔ o ✖. Las funciones viven en un job oculto <code>.dso-log</code> dentro del YAML generado.</p>
+  <div class="warn"><b>Qué no lleva el log nuevo:</b> los jobs que vienen de anchors existentes (build, unit-test, prepare, escaneos). Para eso habría que tocar sus scripts, y los DAST corren en PowerShell. Llegará con los <code>.sh</code> de la siguiente fase. Para apagar el log nuevo: <code>DSO_LOG_DECORATION=false</code>.</div>
+
+  <h3 id="hooks">Hooks: algo que se agrega a todos los jobs</h3>
+  <p>Un hook vive en <code>catalog/hooks/&lt;nombre&gt;/hook.yml</code> y está <b>apagado</b> hasta que su variable <code>enabled_by</code> vale <code>true</code>. Apagado, el pipeline queda idéntico; la prueba de paridad lo comprueba. No es un flujo: un flujo es un proceso propio entre ramas, y un hook se pega a los jobs que ya existen.</p>
+  <div class="cols">
+    <div class="card">
+      <h3>ai-diagnostics <span class="tag n">experimental</span></h3>
+      <p>Cuando un job falla, su <code>after_script</code>:</p>
+      <ol class="mini">
+        <li>baja el log del job y se queda con los últimos 24 KB;</li>
+        <li>oculta tokens, contraseñas, <code>--token=</code> y JWT;</li>
+        <li>lo manda a la IA (<code>AI_URL</code>);</li>
+        <li>escribe en el mismo log: resumen del error, causa probable, evidencia y solución.</li>
+      </ol>
+      <p>El script es el de siempre: <code>/general/gitlab/ai-diagnostics.yml</code>.</p>
+    </div>
+    <div class="card">
+      <h3>Cómo se prende</h3>
+      <ul>
+        <li><code>APPLY_AI_DIAGNOSTICS=true</code> en el proyecto o el grupo.</li>
+        <li><code>AI_API_TOKEN</code> como variable <b>protegida y enmascarada</b> del grupo.</li>
+        <li><code>AI_URL</code> y <code>AI_MODEL</code> vienen del <code>hook.yml</code>; una variable con el mismo nombre en el proyecto o el grupo tiene prioridad.</li>
+      </ul>
+      <p><b>Dónde se aplica:</b> en el <code>after_script</code> de los jobs que escribe el generador (después del ✔/✖) y, en el resto, con <code>default.after_script</code>. No se aplica a jobs con <code>after_script</code> propio, porque GitLab no los mezcla; por ejemplo <code>dast-appscan</code>, que corre en PowerShell.</p>
+    </div>
+  </div>
+
+  <h3>Variables de control</h3>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Variable</th><th>Qué hace</th></tr></thead>
+    <tbody>
+      <tr><td><code>DSO_GENERATOR=legacy</code></td><td>Usa siempre <code>scripts/cicd.py</code>. Apagado de emergencia, por proyecto o por grupo.</td></tr>
+      <tr><td><code>DSO_SHADOW=true</code></td><td>También corre el generador anterior y dice en el log si el pipeline es idéntico. Solo informa.</td></tr>
+      <tr><td><code>DSO_LOG_DECORATION=false</code></td><td>Jobs generados sin el log nuevo (salida idéntica a la v1).</td></tr>
+      <tr><td><code>APPLY_AI_DIAGNOSTICS=true</code></td><td>Prende el hook de diagnóstico con IA.</td></tr>
+      <tr><td><code>CI_BRANCH_PREV=&lt;rama&gt;</code></td><td>Como siempre: toma templates, y ahora también generador y catálogo, de otra rama. Sirve para probar en el lab.</td></tr>
+      <tr><td><code>NO_COLOR=1</code></td><td>Log sin colores (las secciones se mantienen).</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Agregar una pieza hoy</h3>
+  <ol class="steps">
+    <li><div><b>Crea la carpeta copiando una parecida</b><p>Por ejemplo <code>catalog/technologies/go/technology.yml</code> con <code>name</code>, <code>owner</code>, <code>status: experimental</code> e <code>includes</code>. Los anchors <code>.build-go</code>, <code>.unit-test-go</code> y <code>.deploy-go</code> deben existir en esos includes.</p></div></li>
+    <li><div><b>Corre la paridad</b><p><code>python generator/tests/parity.py</code> debe seguir en 251/251: una pieza nueva solo cambia el pipeline de quien la use.</p></div></li>
+    <li><div><b>Prueba en el lab</b><p>En un proyecto de prueba pon <code>CI_BRANCH_PREV=&lt;tu-rama&gt;</code> y <code>TEC_BUILD=go</code>.</p></div></li>
+  </ol>
+  <p>Los ejemplos de deployer (<code>scripts.deploy</code>, <code>behavior</code>) y de plataforma están en <code>catalog/README.md</code>.</p>
+
+  <h3>Bugs que se conservaron a propósito</h3>
+  <p>La fase 1 <b>no corrige nada</b>, para que ningún pipeline cambie al migrar. Los problemas de la tabla de <a href="#rutas">Análisis de rutas</a> siguen igual y están listados en <code>catalog/README.md</code>. Se corrigen uno por uno después, cada uno a propósito. Hay dos excepciones, porque no cambian ningún pipeline que funcione: <code>cd</code> como objeto y <code>git show</code> sin repo ahora dan un error de configuración claro (código 1) en lugar de un traceback.</p>
+
+  <h3>Antes de llevarlo a main</h3>
+  <ol class="mini">
+    <li>Subir la rama y, en un proyecto de lab, poner <code>CI_BRANCH_PREV=refactor/generador-catalogo</code> y <code>DSO_SHADOW=true</code>.</li>
+    <li>Pasar el <code>ci-cd-pipeline.yml</code> generado por CI Lint (con el hook apagado y prendido).</li>
+    <li>Confirmar la descarga por <code>archive.tar.gz?path=</code>, los colores en el runner y que <code>CI_JOB_TOKEN</code> pueda leer el log del propio job (lo necesita ai-diagnostics).</li>
+    <li>Asignar el dueño real de cada pieza: hoy todas dicen <code>owner: equipo-soporte</code> (los escáneres, <code>equipo-seguridad</code>).</li>
+  </ol>
+</div></section>
+
+<section class="band alt" id="empieza"><div class="wrap">
+  <h2>Empieza aquí</h2>
+  <p class="lead-p">La idea en una frase: <b>el generador solo arma, los scripts hacen el trabajo y el catálogo dice qué existe.</b> Si entiendes eso, el resto de la wiki son detalles. Para saber qué ya funciona, empieza por <a href="#hoy">Implementado hoy</a>. Después, según tu equipo, lee en este orden:</p>
+  <div class="cols3">
+    <div class="card"><h3>Equipo de desarrollo</h3><p>Agregas cosas nuevas al pipeline.</p><ol class="mini"><li><a href="#conceptos">Conceptos</a></li><li><a href="#mecanismo">Cómo una carpeta se vuelve un job</a></li><li><a href="#donde">Dónde va cada cosa</a></li><li><a href="#desarrollo">Flujo de desarrollo</a></li><li><a href="#recetas">Recetas</a></li></ol></div>
+    <div class="card"><h3>Equipo de soporte</h3><p>Corriges fallas y cuidas el núcleo.</p><ol class="mini"><li><a href="#contratos">Contratos</a></li><li><a href="#soporte">Flujo de soporte</a></li><li><a href="#flujos">Flujos (golden-image)</a></li><li><a href="#canales">Versiones y canales</a></li></ol></div>
+    <div class="card"><h3>Administración</h3><p>Quieres saber qué hay, qué cambió y quién aprueba.</p><ol class="mini"><li><a href="#ciclo">Dueños y estados</a></li><li><a href="#admin">Administración</a></li><li><a href="#seguridad">Seguridad</a></li><li><a href="#migracion">Migración</a></li><li><a href="#pendientes">Pendientes por confirmar</a></li></ol></div>
+  </div>
+  <h3>Las tres preguntas que resuelve cada parte</h3>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Parte</th><th>Pregunta que responde</th><th>Quién la escribe</th></tr></thead>
+    <tbody>
+      <tr><td><code>CONFIG_CICD</code></td><td>¿Qué quiere este proyecto? (perfil, deployer, plataforma, clusters, flujos)</td><td>El proyecto</td></tr>
+      <tr><td><code>catalog/</code></td><td>¿Qué piezas existen y qué scripts corre cada una?</td><td>Desarrollo y soporte</td></tr>
+      <tr><td>Generador</td><td>¿Qué jobs hay que poner en este pipeline?</td><td>Soporte, casi nunca cambia</td></tr>
+      <tr><td><code>run-step.sh</code></td><td>¿Qué versión del script descargo y cómo lo ejecuto?</td><td>Soporte, casi nunca cambia</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="porque"><div class="wrap">
+  <h2>Hoy un cambio pequeño puede tumbar todo el pipeline</h2>
+  <p>Estas son las tres causas, y cada una tiene una respuesta en el diseño nuevo.</p>
+  <div class="cols3">
+    <div class="card"><h3>Un solo YAML generado</h3><p>Si <code>cicd.py</code> truena, o cualquiera de los ~25 archivos incluidos tiene un error, GitLab no crea el pipeline hijo y no corre nada.</p><p><b>Ahora:</b> YAML mínimo, validación con JSON Schema y errores aislados en un job <code>config-error</code>.</p></div>
+    <div class="card"><h3>Scripts dentro de anchors YAML</h3><p>GitLab fija el YAML al crear el pipeline. Un Retry vuelve a correr el script viejo; hay que lanzar un pipeline nuevo.</p><p><b>Ahora:</b> cada job descarga su <code>.sh</code> al correr. Retry toma el arreglo.</p></div>
+    <div class="card"><h3>Todo apunta a <code>main</code></h3><p>Un push a templates afecta a todos los proyectos al instante, sin canary ni vuelta atrás.</p><p><b>Ahora:</b> canales <code>canary</code> y <code>stable</code>, releases con tag y rollback en un minuto.</p></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="conceptos"><div class="wrap">
+  <h2>Ocho conceptos bastan para entender todo</h2>
+  <p>Una analogía: el catálogo es una caja de piezas de Lego, el perfil es el instructivo, <code>CONFIG_CICD</code> es el pedido del proyecto y el generador es quien arma. Los flujos son las tareas de mantenimiento que pasan entre un armado y otro.</p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Concepto</th><th>Qué es</th><th>Dónde vive</th><th>Ejemplo</th></tr></thead>
+    <tbody>
+      <tr><td><b>Perfil</b></td><td>La lista ordenada de pasos de un pipeline. Es el valor de <code>ci:</code></td><td><code>catalog/profiles/&lt;nombre&gt;.yml</code></td><td><code>source-code</code>, <code>only-deploy</code>, <code>iac</code></td></tr>
+      <tr><td><b>Tecnología</b></td><td>Cómo se compila y prueba algo. La elige <code>TEC_BUILD</code></td><td><code>catalog/technologies/&lt;nombre&gt;/</code></td><td><code>mvn-quarkus</code>, <code>go</code>, <code>ace-13</code></td></tr>
+      <tr><td><b>Deployer</b></td><td>A qué se despliega. Lo elige <code>type</code></td><td><code>catalog/deployers/&lt;nombre&gt;/</code></td><td><code>helm</code>, <code>cloud-function</code>, <code>weblogic-app</code></td></tr>
+      <tr><td><b>Plataforma</b></td><td>Dónde hay que autenticarse y con qué runner. La elige <code>platform</code></td><td><code>catalog/platforms/&lt;nombre&gt;/</code></td><td><code>ocp</code>, <code>gcp</code>, <code>azure</code></td></tr>
+      <tr><td><b>Escáner</b></td><td>Un análisis de seguridad. Lo activan las variables <code>APPLY_*</code></td><td><code>catalog/scanners/&lt;nombre&gt;/</code></td><td><code>checkmarx</code>, <code>clair</code>, <code>secrets</code></td></tr>
+      <tr><td><b>Estrategia</b></td><td>Cómo se reemplaza la versión anterior</td><td><code>catalog/strategies/&lt;nombre&gt;/</code></td><td><code>blue-green</code>, <code>canary</code></td></tr>
+      <tr><td><b>Contribuidor de values</b></td><td>Un script que calcula valores para el chart antes del deploy</td><td>Dentro de una tecnología, en <code>values/</code></td><td><code>ace/values/udps.sh</code></td></tr>
+      <tr><td><b>Flujo</b></td><td>Un proceso de mantenimiento que cruza ramas y pipelines. Su propio <code>trigger.sh</code> decide cuándo corre</td><td><code>catalog/flows/&lt;nombre&gt;/</code></td><td><code>golden-image</code>, <code>hotfix</code>, <code>notify-release</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Y dos piezas del núcleo que casi nunca cambian: el <b>generador</b> (<code>generator/cicd.py</code>), que lee y arma, y <b><code>run-step.sh</code></b>, que todo job usa para descargar y ejecutar su script.</p>
+</div></section>
+
+<section class="band" id="mecanismo"><div class="wrap">
+  <h2>Cómo un archivo del catálogo se convierte en un job</h2>
+  <p>Ejemplo completo: un proyecto en Go que despliega con helm en OpenShift.</p>
+  <div class="code"><div class="lbl"><span>Lo que configura el proyecto</span><button type="button" data-copy>Copiar</button></div><pre><code>CONFIG_CICD → { "branch": "dev", "ci": "source-code", "type": "helm", "platform": "ocp", "clusters": [ ... ] }
+TEC_BUILD   → go</code></pre></div>
+  <ol class="steps">
+    <li><div><b>Lee el perfil</b><p>Como <code>ci</code> es <code>source-code</code>, abre <code>catalog/profiles/source-code.yml</code>. Ahí dice qué pasos lleva y quién aporta cada uno: <code>build: { from: technology }</code> significa “este paso lo pone la tecnología que eligió el proyecto”.</p></div></li>
+    <li><div><b>Busca la tecnología por el nombre de su carpeta</b><p>Como <code>TEC_BUILD</code> es <code>go</code>, abre <code>catalog/technologies/go/technology.yml</code>. No hay registro en Python: si la carpeta existe, la tecnología existe.</p></div></li>
+    <li><div><b>Busca el deployer y la plataforma</b><p><code>type: helm</code> → <code>catalog/deployers/helm/</code>. <code>platform: ocp</code> → <code>catalog/platforms/ocp/</code>, que aporta el login y el runner.</p></div></li>
+    <li><div><b>Valida antes de escribir</b><p>Comprueba el JSON contra el schema, que existan las variables que cada pieza declara en <code>requires</code> y que las piezas sean compatibles entre sí. Si algo falla, genera un job <code>config-error</code> con el motivo y sigue con lo demás.</p></div></li>
+    <li><div><b>Escribe un job delgado por paso</b><p>Cada job solo dice qué imagen usar y qué script correr.</p></div></li>
+    <li><div><b>Al correr, <code>run-step.sh</code> descarga el script y lo ejecuta</b><p>Resuelve el canal a un commit, lo imprime en el log, descarga <code>technologies/go/build.sh</code>, carga las librerías comunes y lo ejecuta con <code>set -euo pipefail</code>. Si falla, imprime qué paso, qué versión y qué runbook leer.</p></div></li>
+  </ol>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>catalog/technologies/go/technology.yml</span><button type="button" data-copy>Copiar</button></div><pre><code>name: go
+owner: equipo-builds
+status: experimental
+since: v3.7.0
+image: $QUAY_REGISTRY/golden/golang:1.22
+steps:
+  build: build.sh
+  unit-test: test.sh</code></pre></div>
+    <div class="code"><div class="lbl"><span>Lo que escribe el generador</span><button type="button" data-copy>Copiar</button></div><pre><code>build:
+  stage: build
+  image: $QUAY_REGISTRY/golden/golang:1.22
+  variables:
+    STEP: technologies/go/build.sh
+    TEMPLATES_CHANNEL: stable
+  script:
+    - curl -sf "$TEMPLATES_RAW/runtime/run-step.sh" | bash
+  rules:
+    - !reference [.rules-standard, rules]</code></pre></div>
+  </div>
+  <div class="code"><div class="lbl"><span>catalog/technologies/go/build.sh: Bash normal, lo mismo que harías en tu terminal</span><button type="button" data-copy>Copiar</button></div><pre><code>#!/usr/bin/env bash
+set -euo pipefail
+go mod download
+go build -o "dist/${CI_PROJECT_NAME}" ./...
+echo "ARTIFACT_PATH=dist/${CI_PROJECT_NAME}" &gt;&gt; build.env   # salida para el siguiente paso</code></pre></div>
+  <p>La carpeta <code>catalog/technologies/go/</code> se convirtió en los jobs <code>build</code> y <code>unit-test</code>. Nadie tocó el generador.</p>
+</div></section>
+
+<section class="band alt" id="estructura"><div class="wrap">
+  <h2>Estructura del repositorio</h2>
+  <p>Así queda al terminar todas las fases. Lo que existe hoy está en <a href="#hoy">Implementado hoy</a>: perfiles en <code>profiles/&lt;ci&gt;.yml</code>, fragmentos <code>.snip</code> en vez de <code>.sh</code> y además <code>catalog/hooks/</code>.</p>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>templates-ci/</span><button type="button" data-copy>Copiar</button></div><pre><code>templates-ci/
+├── generator/                  # núcleo, lo cuida plataforma
+│   ├── cicd.py                 # entrypoint (~200 líneas)
+│   ├── schema/config-cicd.schema.json
+│   └── tests/
+│       ├── fixtures/           # CONFIG_CICD de ejemplo
+│       └── snapshots/          # YAML esperado por fixture y rama
+├── catalog/                    # piezas, las agrega desarrollo
+│   ├── profiles/               # valores de ci: ""
+│   ├── technologies/           # mvn/, mvn-quarkus/, npm/, go/, ace/ …
+│   ├── deployers/              # helm/, cloud-function/, weblogic-app/ …
+│   ├── platforms/              # ocp/, gcp/, azure/, ibm/ …
+│   ├── strategies/             # blue-green/, canary/
+│   ├── scanners/               # checkmarx/, clair/, secrets/, dast/
+│   └── flows/                  # golden-image/, hotfix/ … (procesos entre ramas)
+├── runtime/
+│   ├── run-step.sh             # bootstrap común de todos los jobs
+│   └── lib/                    # log.sh, retry.sh, dotenv.sh, oc.sh
+├── docs/
+│   ├── CATALOG.md              # autogenerado
+│   ├── CONTRIBUTING.md
+│   └── runbooks/&lt;paso&gt;.md
+├── legacy/                     # lo actual mientras se migra
+├── CODEOWNERS
+└── CHANGELOG.md</code></pre></div>
+    <div>
+      <h3 style="margin-top:0">Qué hay dentro de una pieza</h3>
+      <p>Toda pieza es una carpeta con dos tipos de archivo:</p>
+      <ul>
+        <li><b>Un manifiesto</b> (<code>technology.yml</code>, <code>deployer.yml</code>, <code>platform.yml</code>…). Dice quién es el dueño, en qué estado está, qué imagen usa, qué variables necesita y qué script corre en cada paso.</li>
+        <li><b>Scripts <code>.sh</code></b>, uno por paso. Ahí está la lógica real.</li>
+      </ul>
+      <h3>Herencia para no repetir</h3>
+      <p>Una pieza puede declarar <code>extends:</code> y escribir solo lo distinto. <code>mvn-quarkus</code> hereda de <code>mvn</code>; <code>ace-13</code> hereda de <code>ace</code>; <code>npm-react</code> son cinco líneas.</p>
+      <h3>Estados</h3>
+      <div class="lane"><span>experimental</span><i>→</i><span class="k">stable</span><i>→</i><span>deprecated</span><i>→</i><span>eliminada</span></div>
+      <p>Cada pieza dice en qué etapa de su vida está. Una pieza <code>deprecated</code> sigue funcionando, pero el job imprime un aviso. Detalle completo en <a href="#ciclo">dueños y estados</a>.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="contratos"><div class="wrap">
+  <h2>Contratos: las reglas que cumple cada pieza</h2>
+  <p>Gracias a estas reglas, una pieza se puede escribir, probar y arreglar sin conocer las demás.</p>
+  <div class="cols">
+    <div class="card">
+      <h3>Contrato de un script de paso</h3>
+      <ul>
+        <li><b>Entradas:</b> solo variables de entorno y el repo clonado.</li>
+        <li><b>Salidas:</b> variables pequeñas en <code>build.env</code> (dotenv) y archivos grandes como artefactos. Nunca valores grandes en dotenv.</li>
+        <li>Empieza con <code>set -euo pipefail</code>.</li>
+        <li><b>Nunca imprime secretos</b>: ni con <code>echo</code>, ni con <code>env</code> sin enmascarar, ni con <code>cat</code> de archivos de configuración.</li>
+        <li>Se puede repetir: correrlo dos veces deja el mismo resultado. Eso es lo que hace seguro un Retry.</li>
+        <li>Si toma un lock, lo libera también cuando falla (<code>trap</code>).</li>
+        <li>Se puede ejecutar en local dentro de la misma imagen del job.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Contrato de un contribuidor de values</h3>
+      <ul>
+        <li>Escribe <b>un archivo</b> <code>values.d/&lt;orden&gt;-&lt;nombre&gt;.yaml</code>.</li>
+        <li>Nunca despliega ni toca el cluster.</li>
+        <li>Declara en <code>requires</code> las variables que necesita.</li>
+        <li>El deployer helm une las capas en este orden:</li>
+      </ul>
+      <div class="lane"><span>chart</span><i>→</i><span>tecnología</span><i>→</i><span class="k">contribuidores</span><i>→</i><span>proyecto</span><i>→</i><span>override</span></div>
+      <p>El resultado queda como artefacto <code>values-final.yaml</code>, con secretos enmascarados, para que soporte vea exactamente qué se aplicó.</p>
+    </div>
+  </div>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>catalog/profiles/source-code.yml</span><button type="button" data-copy>Copiar</button></div><pre><code>name: source-code
+description: Compila desde código, escanea y despliega
+owner: equipo-plataforma
+status: stable
+steps:
+  - prepare
+  - build:          { from: technology }
+  - unit-test:      { from: technology, if: APPLY_UNIT_TEST }
+  - sonar:          { if: APPLY_UNIT_TEST, allow_failure: true }
+  - build-image
+  - sast-sca:       { scanner: checkmarx, if: APPLY_SAST_SCA }
+  - secrets:        { scanner: secrets,   if: APPLY_SECRETS }
+  - container-scan: { scanner: "${CONTAINER_SCAN:-clair}", if: APPLY_CONTAINER }
+  - deploy:         { from: deployer }
+  - dast:           { scanner: dast, if: APPLY_DAST, allow_failure: true }</code></pre></div>
+    <div class="code"><div class="lbl"><span>catalog/deployers/helm/deployer.yml</span><button type="button" data-copy>Copiar</button></div><pre><code>name: helm
+owner: equipo-plataforma
+status: stable
+value_layers:
+  - chart-defaults
+  - technology-defaults
+  - contributors
+  - project
+  - override
+steps:
+  prepare-values: prepare-values.sh
+  preview: preview.sh          # helm template + helm diff
+  deploy: deploy.sh
+  verify: verify.sh
+  rollback: { script: rollback.sh, when: manual }</code></pre></div>
+  </div>
+</div></section>
+
+<section class="band alt" id="donde"><div class="wrap">
+  <h2>Dónde va cada cosa que te pidan</h2>
+  <p>Ante cualquier pedido, esta es la primera pregunta. Casi siempre la respuesta está en las dos primeras filas.</p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Si lo nuevo es…</th><th>Va en…</th><th>¿Toca Python?</th><th>Ejemplos</th></tr></thead>
+    <tbody>
+      <tr><td>Cómo se compila o prueba algo</td><td><code>catalog/technologies/</code></td><td>No</td><td>Go, ACE 13, WebLogic WDT</td></tr>
+      <tr><td>A qué se despliega</td><td><code>catalog/deployers/</code></td><td>No</td><td>Cloud Functions, Container Apps, WebLogic en VMs</td></tr>
+      <tr><td>Dónde hay que autenticarse</td><td><code>catalog/platforms/</code></td><td>No</td><td>Azure, Railway</td></tr>
+      <tr><td>Un escaneo de seguridad</td><td><code>catalog/scanners/</code></td><td>No</td><td>Un nuevo SAST</td></tr>
+      <tr><td>Un orden distinto de pasos</td><td><code>catalog/profiles/</code></td><td>No</td><td><code>only-deploy</code>, <code>iac</code></td></tr>
+      <tr><td>Un valor del chart que se calcula al desplegar</td><td>Contribuidor en la tecnología</td><td>No</td><td>Endpoints de WSRR, certificados</td></tr>
+      <tr><td>Un valor fijo de un proyecto</td><td>Repo <code>values-helm</code> del proyecto</td><td>No, ni siquiera el pipeline</td><td>Réplicas, CPU, una URL</td></tr>
+      <tr><td>Un proceso entre ramas o en schedule (sincronizar, liberar, avisar, crear hotfix)</td><td><code>catalog/flows/</code></td><td>No</td><td>golden-image, notificación de release</td></tr>
+      <tr><td>Cambiar un dato de un flujo (rama destino, días, marcador)</td><td><code>params</code> del <code>flow.yml</code>, o override en <code>CONFIG_CICD</code></td><td>No</td><td>Commit a <code>golden-image-release</code> en vez de <code>main</code></td></tr>
+      <tr><td>Algo que se agrega a todos los jobs (por ejemplo, avisar o diagnosticar cuando un job falla)</td><td><code>catalog/hooks/</code> (ya existe, ver <a href="#hooks">Hooks</a>)</td><td>No</td><td>ai-diagnostics</td></tr>
+      <tr><td>Una capacidad nueva para todos</td><td><code>generator/</code></td><td><b>Sí</b>, una sola vez, equipo de plataforma</td><td><code>expand</code> (jobs dinámicos), <code>concurrency</code></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="flujos"><div class="wrap">
+  <h2>Flujos: procesos que pasan entre ramas y pipelines</h2>
+  <p>Un <b>perfil</b> describe los pasos de <em>un</em> pipeline: build, escaneos, deploy. Un <b>flujo</b> es otra cosa: un proceso de mantenimiento que ocurre a lo largo de <em>varios</em> pipelines, en ramas distintas y días distintos. El ejemplo principal es <b>golden-image-refresh</b>: detectar que la imagen está vieja, reconstruirla, abrir un MR y promoverla a producción.</p>
+  <p>Hoy ese proceso está repartido en unos diez archivos, como nombres de rama escritos a mano (<code>"golden-image-refresh"</code>, <code>"main"</code>) y como textos buscados en el mensaje del commit. Cambiar la rama destino implica encontrar y cambiar todos esos lugares a la vez. En el diseño nuevo, un flujo vive en <b>una sola carpeta con tres archivos</b>.</p>
+
+  <div class="trio">
+    <div class="card"><span class="file">flow.yml</span><p class="q">Los datos</p><p>Nombre, dueño, si está activo por defecto y los <b>parámetros</b>: ramas, marcador del commit, días, tags. También cómo se comportan los demás jobs en la rama del flujo. No tiene lógica.</p></div>
+    <div class="card"><span class="file">trigger.sh</span><p class="q">¿Cuándo?</p><p>Bash con los <code>if</code> que hagan falta. Mira la rama, el schedule, variables o lo que necesite, y responde <b>qué acción toca</b> o que <b>no toca nada</b>. No modifica nada.</p></div>
+    <div class="card"><span class="file">run.sh</span><p class="q">¿Qué hace?</p><p>Llama a <code>trigger.sh</code> y, según la acción, ejecuta el script que corresponde: <code>stale-check.sh</code>, <code>prepare.sh</code>, <code>promote.sh</code>…</p></div>
+  </div>
+
+  <h3>Cómo un flujo se vuelve un job</h3>
+  <ol class="steps">
+    <li><div><b>El generador ve que el flujo está activo</b><p>Por <code>enabled: true</code> en el <code>flow.yml</code>, o porque el proyecto lo activó en su <code>CONFIG_CICD</code>. Activo no significa que vaya a hacer algo: solo que el job existe.</p></div></li>
+    <li><div><b>Escribe un solo job con los parámetros como variables</b><p>Cada <code>param</code> se convierte en una variable <code>FLOW_*</code>: <code>source_branch</code> → <code>FLOW_SOURCE_BRANCH</code>. Los scripts nunca escriben nombres de rama a mano.</p></div></li>
+    <li><div><b>Al correr, <code>trigger.sh</code> decide</b><p>Si responde una acción, <code>run.sh</code> la ejecuta. Si no aplica, el job termina con código 78: aparece en naranja (aviso) y el pipeline <b>no</b> se pone en rojo.</p></div></li>
+    <li><div><b>Si algo falla, Retry de ese job</b><p>Como con cualquier paso: se arregla el script, se publica y el Retry lo descarga de nuevo.</p></div></li>
+  </ol>
+  <div class="code"><div class="lbl"><span>Lo que escribe el generador para un flujo activo</span><button type="button" data-copy>Copiar</button></div><pre><code>golden-image:
+  stage: .post                       # al final, no estorba al resto
+  image: $QUAY_REGISTRY/toolkit/flow-runner:1   # ligera: bash, git, curl, jq, skopeo
+  resource_group: golden-image       # nunca dos corridas a la vez en el mismo proyecto
+  variables:
+    STEP: flows/golden-image/run.sh
+    FLOW_SOURCE_BRANCH: golden-image-refresh
+    FLOW_TARGET_BRANCH: main
+    FLOW_COMMIT_MARKER: GOLDEN-IMAGE-REFRESH
+    FLOW_CADENCE_DAYS: "30"
+    FLOW_STALE_DAYS: "90"
+  script:
+    - curl -sf "$TEMPLATES_RAW/runtime/run-step.sh" | bash
+  allow_failure:
+    exit_codes: [78]                 # 78 = "no aplica aquí", no es error</code></pre></div>
+
+  <h3>El contrato de <code>trigger.sh</code></h3>
+  <p>Puede tener toda la lógica que quieran, siempre que respete estas reglas:</p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Sale con</th><th>Significa</th><th>Imprime</th><th>Qué se ve en GitLab</th></tr></thead>
+    <tbody>
+      <tr><td><code>0</code></td><td>Toca correr</td><td>En la salida estándar, solo el nombre de la acción (<code>prepare</code>)</td><td>El job sigue y ejecuta esa acción</td></tr>
+      <tr><td><code>78</code></td><td>No aplica en este pipeline</td><td>En stderr, el motivo: <code>SKIP: …</code></td><td>Naranja (aviso); el pipeline sigue verde</td></tr>
+      <tr><td>Otro</td><td>El trigger se rompió</td><td>El error</td><td>Rojo. Arreglar y Retry</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Solo decide.</b> No hace commits, no llama APIs que cambien cosas, no mueve imágenes. Eso es trabajo de <code>run.sh</code>.</li>
+    <li><b>Es rápido.</b> Corre en muchos pipelines; debe tardar segundos.</li>
+    <li><b>Siempre explica por qué.</b> <code>SKIP: no es la rama golden-image-refresh</code>. Así soporte no tiene que leer el script.</li>
+    <li><b>Lee parámetros, no inventa nombres.</b> <code>$FLOW_SOURCE_BRANCH</code>, nunca <code>"golden-image-refresh"</code>.</li>
+  </ul>
+
+  <h3 id="golden">Ejemplo completo: golden-image</h3>
+  <p>Así ocurre el proceso de punta a punta. Son cuatro pipelines distintos y en todos corre el mismo job; <code>trigger.sh</code> decide qué hacer en cada uno.</p>
+  <figure class="dia">
+    <svg viewBox="0 0 980 372" role="img" aria-label="Golden-image: en el schedule hace detect, en main hace sync y solo promueve si el commit viene del MR golden, en la rama golden-image-refresh hace prepare, y en cualquier otra rama no hace nada" font-family="Instrument Sans, sans-serif" font-size="14" fill="none" stroke="currentColor">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
+      <g fill="currentColor" stroke="none" font-weight="700" font-size="13">
+        <text x="20" y="20">PIPELINE</text><text x="344" y="20">trigger.sh RESPONDE</text><text x="540" y="20">run.sh HACE</text>
+      </g>
+      <g stroke-width="1.6">
+        <rect x="20" y="34" width="280" height="52" rx="8"/>
+        <rect x="20" y="100" width="280" height="52" rx="8"/>
+        <rect x="20" y="166" width="280" height="52" rx="8"/>
+        <rect x="20" y="232" width="280" height="52" rx="8"/>
+        <rect x="20" y="304" width="280" height="52" rx="8" stroke-dasharray="5 4"/>
+        <line x1="300" y1="60" x2="338" y2="60" marker-end="url(#ar2)"/>
+        <line x1="300" y1="126" x2="338" y2="126" marker-end="url(#ar2)"/>
+        <line x1="300" y1="192" x2="338" y2="192" marker-end="url(#ar2)"/>
+        <line x1="300" y1="258" x2="338" y2="258" marker-end="url(#ar2)"/>
+        <line x1="300" y1="330" x2="338" y2="330" marker-end="url(#ar2)"/>
+        <line x1="490" y1="60" x2="530" y2="60" marker-end="url(#ar2)"/>
+        <line x1="490" y1="126" x2="530" y2="126" marker-end="url(#ar2)"/>
+        <line x1="490" y1="192" x2="530" y2="192" marker-end="url(#ar2)"/>
+        <line x1="490" y1="258" x2="530" y2="258" marker-end="url(#ar2)"/>
+        <line x1="490" y1="330" x2="530" y2="330" marker-end="url(#ar2)"/>
+        <rect x="342" y="306" width="148" height="48" rx="24" stroke-dasharray="5 4"/>
+      </g>
+      <g fill="#c2310d" stroke="none">
+        <rect x="342" y="36" width="148" height="48" rx="24"/>
+        <rect x="342" y="102" width="148" height="48" rx="24"/>
+        <rect x="342" y="168" width="148" height="48" rx="24"/>
+        <rect x="342" y="234" width="148" height="48" rx="24"/>
+      </g>
+      <g fill="#fff" stroke="none" font-weight="700" font-size="16" text-anchor="middle">
+        <text x="416" y="65">detect</text><text x="416" y="131">sync-promote</text><text x="416" y="197">prepare</text><text x="416" y="263">sync-promote</text>
+      </g>
+      <g fill="currentColor" stroke="none">
+        <text x="416" y="335" text-anchor="middle" font-weight="700" font-size="16">78 · SKIP</text>
+        <text x="36" y="56" font-weight="700">Schedule golden-image</text><text x="36" y="76">1 vez al mes, por ejemplo</text>
+        <text x="36" y="122" font-weight="700">Push a main</text><text x="36" y="142">cualquier cambio normal</text>
+        <text x="36" y="188" font-weight="700">Push a golden-image-refresh</text><text x="36" y="208">la rama fuente</text>
+        <text x="36" y="254" font-weight="700">Merge del MR en main</text><text x="36" y="274">el commit viene de la rama fuente</text>
+        <text x="36" y="326" font-weight="700">dev, qa, ft-*, …</text><text x="36" y="346">cualquier otra rama</text>
+        <text x="540" y="56">stale-check.sh: ¿main lleva más de 90 días sin cambios?</text><text x="540" y="76">Si sí, deja lista la rama fuente para reconstruir.</text>
+        <text x="540" y="122">sync-source.sh: la rama fuente queda igual a main.</text><text x="540" y="142">promote.sh --check dice que no viene del MR: no promueve.</text>
+        <text x="540" y="188">prepare.sh: commit con el marcador y MR hacia la rama destino.</text><text x="540" y="208">El build normal corre con escaneos informativos.</text>
+        <text x="540" y="254">sync, y promote.sh --check confirma por API que viene</text><text x="540" y="274">del MR golden: tag -prod y copia de la imagen.</text>
+        <text x="540" y="326">Nada. El job sale en naranja con el motivo</text><text x="540" y="346">y el pipeline sigue verde.</text>
+      </g>
+    </svg>
+    <figcaption>El mismo job <code>golden-image</code> en cuatro pipelines distintos. Lo único que cambia es lo que responde <code>trigger.sh</code>.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>catalog/flows/golden-image/</span><button type="button" data-copy>Copiar</button></div><pre><code>catalog/flows/golden-image/
+├── flow.yml          # datos: params, enabled, políticas de rama
+├── README.md         # qué hace, cómo diagnosticarlo
+├── schema.json       # valida el override en CONFIG_CICD
+├── trigger.sh        # ¿cuándo? → detect | prepare | sync-promote | 78
+├── run.sh            # ¿qué? → llama al script de la acción
+└── scripts/
+    ├── stale-check.sh
+    ├── sync-source.sh
+    ├── prepare.sh    # commit marcador + MR (+ aprobación)
+    └── promote.sh    # --check (¿viene del MR?) y retag -prod</code></pre></div>
+    <div class="code"><div class="lbl"><span>flow.yml</span><button type="button" data-copy>Copiar</button></div><pre><code>name: golden-image
+owner: equipo-soporte
+status: stable
+enabled: true          # un proyecto lo puede apagar
+description: Reconstruye la imagen sobre la golden
+  image actualizada y la promueve sin cambios de código.
+
+params:
+  source_branch:  golden-image-refresh
+  target_branch:  main
+  commit_marker:  GOLDEN-IMAGE-REFRESH
+  image_tag:      golden-image-refresh
+  image_tag_prod: golden-image-refresh-prod
+  cadence_days:   30   # no repetir el commit si hay uno reciente
+  stale_days:     90
+  auto_approve:   true
+
+# Cómo se portan los DEMÁS jobs en la rama fuente
+branch_policies:
+  source_branch:
+    scans:       informative
+    dast:        skip
+    deploy:      skip
+    versioning:  as-default
+    environment: release
+
+trigger: trigger.sh
+entry:   run.sh</code></pre></div>
+  </div>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>trigger.sh</span><button type="button" data-copy>Copiar</button></div><pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "$CI_PIPELINE_SOURCE" == "schedule" ]]; then
+  echo detect; exit 0
+fi
+
+if [[ "$CI_COMMIT_BRANCH" == "$FLOW_SOURCE_BRANCH" ]]; then
+  echo prepare; exit 0
+fi
+
+if [[ "$CI_COMMIT_BRANCH" == "$FLOW_TARGET_BRANCH" ]]; then
+  echo sync-promote; exit 0
+fi
+
+echo "SKIP: golden-image no aplica en ${CI_COMMIT_BRANCH}" &gt;&amp;2
+exit 78</code></pre></div>
+    <div class="code"><div class="lbl"><span>run.sh</span><button type="button" data-copy>Copiar</button></div><pre><code>#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(dirname "$0")"
+
+rc=0
+action=$("$DIR/trigger.sh") || rc=$?
+if (( rc == 78 )); then exit 78; fi   # el motivo ya salió por stderr
+if (( rc != 0 )); then exit "$rc"; fi
+
+echo "→ acción: ${action}"
+case "$action" in
+  detect)  exec "$DIR/scripts/stale-check.sh" ;;
+  prepare) exec "$DIR/scripts/prepare.sh" ;;
+  sync-promote)
+    "$DIR/scripts/sync-source.sh"
+    if "$DIR/scripts/promote.sh" --check; then
+      exec "$DIR/scripts/promote.sh"
+    fi
+    echo "promote omitido: commit normal de ${FLOW_TARGET_BRANCH}" ;;
+  *) echo "Acción desconocida: ${action}" &gt;&amp;2; exit 1 ;;
+esac</code></pre></div>
+  </div>
+  <p><code>promote.sh --check</code> le pregunta a la API de GitLab de qué MR vino el commit. Así la promoción ya no depende de que alguien escriba (o no) <code>GOLDEN-IMAGE-REFRESH</code> en un mensaje de commit, que es como funciona hoy.</p>
+
+  <h3>Cómo afecta al resto del pipeline: <code>branch_policies</code></h3>
+  <p>Algunas decisiones no se pueden tomar dentro del job del flujo, porque afectan a <b>qué otros jobs existen</b>: por ejemplo, no generar DAST en la rama fuente. Para eso el <code>flow.yml</code> declara políticas por rama. No es un trigger: solo dice “en la rama <code>source_branch</code>, los demás jobs se portan así”. El generador las convierte en variables <code>FLOW_POLICY_*</code> y las piezas comunes leen esas variables en vez de comparar nombres de rama.</p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Pieza</th><th>Hoy pregunta</th><th>En el diseño nuevo pregunta</th></tr></thead>
+    <tbody>
+      <tr><td>Escaneo de vulnerabilidades</td><td>¿La rama es <code>"golden-image-refresh"</code>?</td><td><code>$FLOW_POLICY_SCANS == informative</code></td></tr>
+      <tr><td>DAST (generador)</td><td><code>branch != "golden-image-refresh"</code> en <code>cicd.py</code></td><td>El generador no lo incluye si <code>dast: skip</code></td></tr>
+      <tr><td>Deploy helm</td><td>Nombre de rama dentro de <code>deploy-helm.sh</code></td><td><code>$FLOW_POLICY_DEPLOY == skip</code></td></tr>
+      <tr><td>Versionado</td><td>Lista de ramas escrita en <code>general-functions-v3.sh</code></td><td><code>$FLOW_POLICY_VERSIONING</code></td></tr>
+      <tr><td>Tag de imagen</td><td>Regex sobre el mensaje de commit</td><td><code>promote.sh</code>, después de confirmar el MR por API</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Activar, apagar o cambiar un flujo en un proyecto</h3>
+  <p>Gana la fuente más cercana al proyecto:</p>
+  <div class="lane"><span><code>flow.yml</code> (default)</span><i>→ lo pisa →</i><span>variable CI/CD del grupo</span><i>→ lo pisa →</i><span class="k"><code>CONFIG_CICD</code> del proyecto</span></div>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>CONFIG_CICD: cambiar parámetros solo en este proyecto</span><button type="button" data-copy>Copiar</button></div><pre><code>{
+  "flows": {
+    "golden-image": {
+      "enabled": true,
+      "params": {
+        "target-branch": "golden-image-release",
+        "stale-days": 60
+      }
+    }
+  },
+  "cd": [ ... ]
+}</code></pre></div>
+    <div class="code"><div class="lbl"><span>Variable CI/CD del grupo: apagarlo en todos sus proyectos</span><button type="button" data-copy>Copiar</button></div><pre><code>FLOW_GOLDEN_IMAGE_ENABLED=false</code></pre></div>
+  </div>
+  <p>El log de <code>Assembling</code> imprime de dónde salió cada valor, para que soporte sepa en segundos por qué un flujo está activo o no:</p>
+  <pre><code>flow golden-image: ENABLED   (origen: flow.yml)
+  target_branch = golden-image-release   (origen: CONFIG_CICD)
+  stale_days    = 60                     (origen: CONFIG_CICD)
+flow notify-release: DISABLED  (origen: variable FLOW_NOTIFY_RELEASE_ENABLED @ grupo)</code></pre>
+
+  <div class="recipe" id="receta-golden-release">
+    <h3>Receta: “el commit tiene que ir a <code>golden-image-release</code>, no a <code>main</code>”</h3>
+    <p><span class="tag">flujo: existe</span><span class="tag n">cambio: un parámetro</span><span class="tag n">etiqueta: type::breaking</span></p>
+    <ol class="steps">
+      <li><div><b>Clasificar</b><p>No es una pieza nueva: es <b>cambiar un parámetro</b> de un flujo que ya existe. ¿Para todos o para algunos? Para todos se cambia <code>flow.yml</code>; para algunos, override en su <code>CONFIG_CICD</code> y no se toca el catálogo.</p></div></li>
+      <li><div><b>Cambiar una línea</b><p><code>target_branch: golden-image-release</code>. Los cuatro momentos del flujo (sync, MR, promote, políticas) leen el mismo parámetro y se ajustan solos.</p></div></li>
+      <li><div><b>Revisar el snapshot</b><p>El CI del repo muestra qué cambió en los pipelines generados: solo deben cambiar las variables <code>FLOW_TARGET_BRANCH</code>. Si cambia algo más, hay que entender por qué antes de seguir.</p></div></li>
+      <li><div><b>Aprobación del admin</b><p>Toca etiquetas de imagen de producción y versionado, así que va con <code>type::breaking</code>.</p></div></li>
+      <li><div><b>Piloto con override</b><p>Dos o tres proyectos con el override en su <code>CONFIG_CICD</code>. Se verifica que el MR, el tag y la imagen <code>-prod</code> queden en la rama nueva y que la rama exista y esté protegida.</p></div></li>
+      <li><div><b>stable y aviso</b><p>Release con su entrada en el CHANGELOG. Si algo sale mal, <code>stable</code> vuelve al tag anterior.</p></div></li>
+    </ol>
+    <div class="tw"><table class="stack">
+      <thead><tr><th></th><th>Hoy</th><th>Diseño nuevo</th></tr></thead>
+      <tbody>
+        <tr><td>Qué se toca</td><td class="no">~6 archivos + el <code>CONFIG_CICD</code> de cada proyecto</td><td class="ok">1 línea, o un override por proyecto</td></tr>
+        <tr><td>Riesgo de olvidar un lugar</td><td class="no">Alto: el nombre está escrito en muchos archivos</td><td class="ok">Bajo: está declarado una sola vez</td></tr>
+        <tr><td>A quién afecta al hacer merge</td><td class="no">A todos, de inmediato</td><td class="ok">Primero a los pilotos, luego a stable</td></tr>
+        <tr><td>Cómo se revierte</td><td>Otro commit a <code>main</code> en templates</td><td class="ok">Mover <code>stable</code> al tag anterior</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h3>Crear un flujo nuevo (desarrollo)</h3>
+      <ol class="mini">
+        <li>Copiar la plantilla: <code>make new-flow NAME=notify-release</code>.</li>
+        <li>En <code>flow.yml</code>: dueño, <code>enabled: false</code> mientras se prueba, y los parámetros. Todo nombre de rama o texto va aquí, no en los scripts.</li>
+        <li>En <code>trigger.sh</code>: los <code>if</code> que decidan la acción, con su <code>SKIP:</code> explicado.</li>
+        <li>En <code>run.sh</code>: un <code>case</code> por acción, cada una en su script.</li>
+        <li>Casos de prueba: cada rama o schedule relevante, con la acción que debe salir.</li>
+        <li>MR, piloto con <code>enabled: true</code> en dos proyectos, y luego stable.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3>Cuando un flujo falla (soporte)</h3>
+      <ol class="mini">
+        <li>Abrir el log del job del flujo. La primera línea útil dice <code>→ acción: …</code> o <code>SKIP: …</code>.</li>
+        <li>¿No corrió cuando debía? El problema está en <code>trigger.sh</code> o en los parámetros. Revisar en el log de <code>Assembling</code> de dónde salió cada valor.</li>
+        <li>¿Corrió y falló? El problema está en el script de esa acción. Arreglarlo y dar Retry.</li>
+        <li>Todos los scripts se pueden repetir: un Retry de <code>sync</code> o <code>prepare</code> no duplica commits ni MRs.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="warn"><b>El costo de que el trigger sea un <code>.sh</code>.</b> Como el generador no sabe en qué ramas aplica el flujo, el job aparece en <em>todos</em> los pipelines del proyecto, también en <code>dev</code>, <code>qa</code> y <code>ft-*</code>, donde termina en naranja con <code>SKIP</code>. Por eso usa una imagen ligera, va en el stage <code>.post</code> y tarda segundos. Si con el tiempo molesta, <code>trigger.sh</code> se puede evaluar dentro de <code>Assembling</code> para no generar el job, con una condición: si el script falla ahí, el flujo se apaga con un aviso, nunca se cae el pipeline.</div>
+
+  <h3 id="pendientes">Pendientes por confirmar con el equipo antes de construirlo</h3>
+  <div class="cols">
+    <div class="card"><h3>¿<code>hotfix</code> y golden-image son el mismo flujo?</h3><p>Hoy el job <code>pgv</code> crea una rama llamada <code>hotfix</code> cuando <code>main</code> lleva 90 días sin cambios, no <code>golden-image-refresh</code>, y su issue usa la etiqueta <code>golden-image-refresh::pgv</code>. Si son lo mismo, <code>stale-check.sh</code> usa <code>source_branch</code>; si no, <code>hotfix</code> es otro flujo.</p></div>
+    <div class="card"><h3><code>golden-image-release</code> ya aparece a medias</h3><p><code>.rules-production</code> en <code>general/gitlab/default-rules.yml</code> ya la menciona, pero ningún otro archivo. Conviene saber qué se quería hacer.</p></div>
+    <div class="card"><h3>Auto-aprobación del MR</h3><p>Hoy el MR se aprueba solo con <code>ACCESS_TOKEN</code>. Si se activa “Code owner approval”, eso puede dejar de bastar. Decidir si <code>auto_approve</code> se mantiene.</p></div>
+    <div class="card"><h3>Permisos del token</h3><p><code>promote.sh --check</code> consulta por API de qué MR viene el commit. Hay que confirmar que el token puede leer MRs en todos los proyectos.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="desarrollo"><div class="wrap">
+  <h2>Flujo del equipo de desarrollo: agregar algo nuevo</h2>
+  <div class="lane"><span>Pedido</span><i>→</i><span>Clasificar</span><i>→</i><span>Carpeta</span><i>→</i><span>Probar en local</span><i>→</i><span>MR + checks</span><i>→</i><span>canary</span><i>→</i><span class="k">stable</span></div>
+  <ol class="steps">
+    <li><div><b>Clasificar el pedido</b><p>Con la tabla de <a href="#donde">dónde va cada cosa</a>. Revisar primero <code>CATALOG.md</code>: a veces la pieza ya existe y solo hay que darle al proyecto un JSON de ejemplo.</p></div></li>
+    <li><div><b>Crear la rama y la carpeta desde una plantilla</b><p>El comando copia el esqueleto con manifiesto, scripts y runbook vacíos.</p></div></li>
+    <li><div><b>Escribir solo lo distinto</b><p>Manifiesto con <code>owner</code>, <code>status: experimental</code>, imagen, <code>requires</code> y pasos. Scripts que cumplan el <a href="#contratos">contrato</a>. Un runbook corto: qué hacer si falla cada paso.</p></div></li>
+    <li><div><b>Agregar un fixture</b><p>Un <code>CONFIG_CICD</code> de ejemplo en <code>generator/tests/fixtures/</code>, con casos buenos y casos que deben fallar con un mensaje claro.</p></div></li>
+    <li><div><b>Probar en local</b><p>Ver el YAML que se generaría y ejecutar el script en la misma imagen del job. Si funciona aquí, funciona en el pipeline.</p></div></li>
+    <li><div><b>Abrir el MR</b><p>Con la plantilla de MR y la etiqueta del tipo de cambio. El CI del repo corre solo: schema de manifiestos, <code>shellcheck</code>, generación de todos los fixtures contra sus snapshots (lo existente no debe cambiar), lint del YAML con la API de GitLab y un pipeline real en el proyecto lab.</p></div></li>
+    <li><div><b>Aprobación</b><p>Los CODEOWNERS de la carpeta. Si la etiqueta es <code>type::new-platform</code> o <code>type::breaking</code>, también el admin.</p></div></li>
+    <li><div><b>canary y luego stable</b><p>Al hacer merge entra al canal <code>canary</code> con proyectos piloto. Tras unos días sin incidentes se promueve a <code>stable</code> con un tag y su entrada en el CHANGELOG.</p></div></li>
+  </ol>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>Crear una pieza desde plantilla</span><button type="button" data-copy>Copiar</button></div><pre><code>git switch -c feat/tech-go
+make new-tech NAME=go FROM=generic</code></pre></div>
+    <div class="code"><div class="lbl"><span>Ver el pipeline que se generaría</span><button type="button" data-copy>Copiar</button></div><pre><code>python generator/cicd.py --config generator/tests/fixtures/go.json --branch dev --tec go --out preview.yml</code></pre></div>
+    <div class="code"><div class="lbl"><span>Ejecutar el script como lo haría el job</span><button type="button" data-copy>Copiar</button></div><pre><code>podman run --rm -v ${PWD}:/app -w /app $QUAY_REGISTRY/golden/golang:1.22 bash catalog/technologies/go/build.sh</code></pre></div>
+  </div>
+  <h3>Checklist del MR</h3>
+  <ul>
+    <li>El manifiesto tiene <code>owner</code>, <code>status</code> y <code>requires</code>.</li>
+    <li>Cada script cumple el contrato y pasa <code>shellcheck</code>.</li>
+    <li>Hay fixture con al menos un caso bueno y un caso de error.</li>
+    <li>Los snapshots existentes no cambiaron, o el cambio está explicado y etiquetado.</li>
+    <li>Existe el runbook de cada paso nuevo.</li>
+    <li>Ningún secreto en archivos ni en logs.</li>
+  </ul>
+</div></section>
+
+<section class="band alt" id="soporte"><div class="wrap">
+  <h2>Flujo del equipo de soporte: corregir sin relanzar todo</h2>
+  <div class="lane"><span>Job falla</span><i>→</i><span>Leer log</span><i>→</i><span>Runbook</span><i>→</i><span>¿Proyecto o template?</span><i>→</i><span>Fix</span><i>→</i><span class="k">Retry del job</span></div>
+  <p>Todo job que falla termina con una línea como esta:</p>
+  <pre><code>❌ Falló deploy (helm/dev-1) · templates v3.4.1@a1b2c3 · runbook: docs/runbooks/helm-deploy.md</code></pre>
+  <ol class="steps">
+    <li><div><b>Leer el log y el runbook</b><p>La línea final dice qué paso falló, con qué versión exacta del template y qué documento leer.</p></div></li>
+    <li><div><b>Decidir de quién es el problema</b><p><b>Del proyecto</b> (configuración, credenciales, código): lo corrige el proyecto. Si cambió una variable CI/CD, basta Retry; si cambió código, hace falta un commit. <b>Del template</b>: sigue el paso 3.</p></div></li>
+    <li><div><b>Rama <code>fix/…</code> que solo toca el script</b><p>Pasan los mismos checks automáticos que en desarrollo. Se agrega el caso al fixture para que el bug no regrese.</p></div></li>
+    <li><div><b>Hotfix a stable</b><p>Tag patch, por ejemplo <code>v3.4.2</code>. Es la única vía rápida y requiere una aprobación de soporte.</p></div></li>
+    <li><div><b>Retry al job que falló</b><p>El job vuelve a descargar el script y toma el arreglo. Los jobs que ya pasaron no se tocan.</p></div></li>
+  </ol>
+  <h3>Qué se reintenta según dónde falló</h3>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Falla</th><th>Causa típica</th><th>Qué hacer</th></tr></thead>
+    <tbody>
+      <tr><td><code>config-error</code></td><td>CONFIG_CICD inválido, pieza inexistente</td><td>Corregir la variable CI/CD y lanzar un pipeline nuevo. El resto del pipeline siguió corriendo</td></tr>
+      <tr><td><code>build</code> / <code>unit-test</code></td><td>Código del proyecto, dependencias</td><td>Commit del proyecto; si es el script, fix + Retry</td></tr>
+      <tr><td><code>prepare-values</code></td><td>Servicio externo caído (WSRR, CyberArk)</td><td>Retry solo de ese job cuando el servicio vuelva</td></tr>
+      <tr><td><code>deploy</code></td><td>Timeout, quota, lock de dominio</td><td>Retry solo del deploy; los values ya están calculados</td></tr>
+      <tr><td><code>verify</code></td><td>La app arrancó pero no está sana</td><td>Revisar la app; <code>rollback</code> manual si hace falta</td></tr>
+      <tr><td>Muchos proyectos fallan a la vez</td><td>Un release del template está roto</td><td>Mover <code>stable</code> al tag anterior (ver abajo)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="warn"><b>Rollback de un release del template.</b> Si una versión rompe cosas, se mueve el canal <code>stable</code> al tag anterior. Todos los jobs que corran a partir de ese momento usan la versión buena; los que fallaron, con un Retry.</div>
+  <div class="code"><div class="lbl"><span>Volver stable a la versión anterior</span><button type="button" data-copy>Copiar</button></div><pre><code>make release-channel CHANNEL=stable TAG=v3.4.0</code></pre></div>
+</div></section>
+
+<section class="band" id="ciclo"><div class="wrap">
+  <h2>Dueños y estados: <code>owner</code> y <code>status</code></h2>
+  <p>Todo manifiesto del catálogo empieza con estas dos líneas. <code>owner</code> dice <b>de quién es</b> la pieza; <code>status</code> dice <b>qué tan madura está</b>. Con ellas el admin sabe qué hay, soporte sabe a quién preguntar y los proyectos saben qué pueden usar.</p>
+  <div class="code"><div class="lbl"><span>Cabecera de cualquier manifiesto</span><button type="button" data-copy>Copiar</button></div><pre><code>name: go
+owner: equipo-builds     # grupo de GitLab, nunca una persona
+status: experimental     # experimental | stable | deprecated
+since: v3.7.0            # release en que entró
+replaced_by:             # solo si está deprecated</code></pre></div>
+
+  <h3>Los estados (<code>status</code>)</h3>
+  <div class="lane"><span>experimental</span><i>→</i><span class="k">stable</span><i>→</i><span>deprecated</span><i>→</i><span>se borra la carpeta</span></div>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Status</th><th>Qué significa</th><th>Qué hace el generador</th><th>Quién la puede usar</th></tr></thead>
+    <tbody>
+      <tr><td><code>experimental</code></td><td>Es nueva, se está probando y puede cambiar sin aviso</td><td>La genera, pero el job imprime <code>⚠ pieza experimental</code></td><td>Solo proyectos piloto o quien la pida explícitamente</td></tr>
+      <tr><td><code>stable</code></td><td>Probada en piloto y confiable. Si cambia, es con aviso en el CHANGELOG</td><td>La genera sin avisos</td><td>Todos</td></tr>
+      <tr><td><code>deprecated</code></td><td>Va a desaparecer y tiene reemplazo</td><td>La genera, pero el job imprime <code>⚠ deprecated: usa X, se elimina en v4.0</code></td><td>Los que ya la usan. No se acepta en proyectos nuevos</td></tr>
+    </tbody>
+  </table></div>
+  <ol class="steps">
+    <li><div><b>Entra como <code>experimental</code></b><p>Desarrollo agrega Go y se prueba en dos proyectos.</p></div></li>
+    <li><div><b>Pasa a <code>stable</code></b><p>Tras unas semanas sin incidentes, un MR cambia esa línea. Aparece en el CHANGELOG como “Go disponible” y la puede usar cualquiera.</p></div></li>
+    <li><div><b>Pasa a <code>deprecated</code></b><p>Cuando hay reemplazo (<code>replaced_by: go-v2</code>). Los proyectos ven el aviso en su log y tienen tiempo para migrar.</p></div></li>
+    <li><div><b>Se borra</b><p>Cuando el reporte de uso dice que ningún proyecto la usa. Una pieza nunca se borra de golpe: siempre pasa antes por <code>deprecated</code>.</p></div></li>
+  </ol>
+  <div class="warn"><b>No confundir con los canales.</b> <code>status</code> responde “¿esta pieza ya está madura?” y se cambia en su manifiesto. El canal (<code>canary</code>/<code>stable</code>) responde “¿qué versión del repo de templates descargo?” y afecta a todos los scripts a la vez. Una pieza <code>experimental</code> puede estar dentro del canal <code>stable</code>. Si el nombre repetido confunde, el status se puede llamar <code>ga</code> o <code>ready</code>.</div>
+
+  <h3>Los dueños: dos cosas que se llaman “owner”</h3>
+  <div class="cols">
+    <div class="card"><h3>El campo <code>owner</code> del manifiesto</h3><p>Es informativo: <b>a quién preguntar</b>. Aparece en <code>CATALOG.md</code> y en la línea final del log cuando un job falla, para que soporte sepa a quién escalar.</p></div>
+    <div class="card"><h3>El archivo <code>CODEOWNERS</code> de GitLab</h3><p>Es obligatorio: <b>quién tiene que aprobar</b> un MR que toca esa carpeta. Sin su aprobación, GitLab no deja hacer merge.</p></div>
+  </div>
+  <h3>Cómo funciona CODEOWNERS</h3>
+  <ul>
+    <li><b>Requisitos:</b> para que la aprobación sea obligatoria hace falta GitLab Premium o Ultimate y activar “Require approval from code owners” en la rama <code>main</code> protegida. Sin eso, GitLab solo muestra los dueños como sugerencia.</li>
+    <li><b>Gana la última línea que coincide</b> dentro de cada sección. Por eso lo general va arriba y lo específico abajo.</li>
+    <li><b>Las secciones suman aprobaciones.</b> <code>[Seguridad][1]</code> exige una aprobación de esa sección <em>además</em> de la del dueño normal.</li>
+    <li><b>Dueños siempre como grupos</b> (<code>@equipo-builds</code>), no personas, para que vacaciones o rotaciones no bloqueen nada.</li>
+  </ul>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>CODEOWNERS con secciones</span><button type="button" data-copy>Copiar</button></div><pre><code># Por defecto, todo el catálogo lo revisa soporte
+/catalog/                      @equipo-soporte
+# Lo específico va abajo y gana
+/catalog/technologies/go/      @equipo-builds
+/catalog/flows/                @equipo-soporte
+/generator/                    @equipo-soporte
+/runtime/                      @equipo-soporte
+
+[Seguridad][1]
+/catalog/scanners/             @seguridad
+/catalog/platforms/            @seguridad
+
+[Admin][1]
+/catalog/platforms/            @admin-pipeline</code></pre></div>
+    <div>
+      <h3 style="margin-top:0">Ejemplo</h3>
+      <p>Alguien cambia <code>catalog/scanners/clair/scan.sh</code>. El MR necesita:</p>
+      <ol class="mini">
+        <li>Una aprobación de <code>@equipo-soporte</code> (sección por defecto: la línea <code>/catalog/</code>).</li>
+        <li>Una aprobación de <code>@seguridad</code> (sección <code>[Seguridad]</code>).</li>
+      </ol>
+      <p>Si cambia <code>catalog/technologies/go/build.sh</code>, basta <code>@equipo-builds</code>: su línea es la última que coincide.</p>
+      <h3>Una sola fuente de verdad</h3>
+      <p>Para que <code>owner</code> y <code>CODEOWNERS</code> nunca se contradigan, <code>CODEOWNERS</code> se genera desde los manifiestos con <code>make codeowners</code>. Un check del CI del repo falla si alguien lo edita a mano y no coincide.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="admin"><div class="wrap">
+  <h2>Administración: saber rápido qué hay y qué cambió</h2>
+  <div class="cols3">
+    <div class="card"><h3>CATALOG.md</h3><p>Se genera solo a partir de los manifiestos: cada perfil, tecnología, deployer, plataforma, escáner y flujo, con su dueño, estado, versión de alta y último cambio. Los flujos muestran además sus parámetros y valores por defecto. Nadie lo edita a mano.</p></div>
+    <div class="card"><h3>CHANGELOG por release</h3><p>Se arma con los MRs según su etiqueta: <code>type::new-tech</code>, <code>type::new-deployer</code>, <code>type::new-platform</code>, <code>type::fix</code>, <code>type::breaking</code>.</p></div>
+    <div class="card"><h3>Diferencia entre versiones</h3><p>Un comando lista qué piezas se agregaron, cambiaron o se marcaron como deprecated entre dos tags.</p></div>
+    <div class="card"><h3>Reporte de uso</h3><p>Un schedule recorre los proyectos y cuenta qué perfil, tecnología y canal usa cada uno. Dice a quién afecta un cambio y cuándo se puede eliminar algo.</p></div>
+    <div class="card"><h3>CODEOWNERS por carpeta</h3><p>Cada carpeta tiene sus aprobadores, así ningún equipo cambia lo del otro sin revisión. Se genera desde el campo <code>owner</code>; ver <a href="#ciclo">dueños y estados</a>.</p></div>
+    <div class="card"><h3>Aprobación por etiqueta</h3><p>Plataformas nuevas y cambios <code>breaking</code> requieren al admin, porque afectan red, compliance o a todos los proyectos.</p></div>
+  </div>
+  <div class="cols">
+    <div class="code"><div class="lbl"><span>¿Qué entró entre dos versiones?</span><button type="button" data-copy>Copiar</button></div><pre><code>python generator/cicd.py catalog diff v3.4.0..v3.5.0</code></pre></div>
+    <div class="code"><div class="lbl"><span>¿Qué piezas están en prueba o por quitarse?</span><button type="button" data-copy>Copiar</button></div><pre><code>python generator/cicd.py catalog list --status experimental,deprecated</code></pre></div>
+  </div>
+  <h3>Quién hace qué</h3>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Actividad</th><th>Desarrollo</th><th>Soporte</th><th>Admin</th></tr></thead>
+    <tbody>
+      <tr><td>Agregar tecnología, deployer o escáner</td><td>Escribe</td><td>Revisa si toca runtime</td><td>Ve el CHANGELOG</td></tr>
+      <tr><td>Agregar plataforma</td><td>Escribe</td><td>Revisa</td><td>Aprueba (red, compliance)</td></tr>
+      <tr><td>Cambiar el generador o run-step.sh</td><td>Pide</td><td>Escribe</td><td>Aprueba si es breaking</td></tr>
+      <tr><td>Hotfix de un script</td><td>Avisado</td><td>Escribe y publica</td><td>Ve el CHANGELOG</td></tr>
+      <tr><td>Promover canary → stable</td><td>Propone</td><td>Ejecuta</td><td>Puede vetar</td></tr>
+      <tr><td>Deprecar o eliminar una pieza</td><td>Propone</td><td>Verifica el uso</td><td>Aprueba</td></tr>
+      <tr><td>Crear un flujo nuevo</td><td>Escribe</td><td>Revisa y es dueño</td><td>Aprueba si cambia ramas o tags de producción</td></tr>
+      <tr><td>Cambiar un parámetro de un flujo para todos</td><td>Pide</td><td>Escribe</td><td>Aprueba (<code>type::breaking</code>)</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band alt" id="canales"><div class="wrap">
+  <h2>Versiones y canales</h2>
+  <div class="cols">
+    <div>
+      <div class="lane"><span>merge a main</span><i>→</i><span>canary</span><i>→</i><span class="k">stable</span></div>
+      <ul>
+        <li><b><code>canary</code></b>: lo último. Lo usan los proyectos piloto y el ambiente lab, lo que hoy se hace con <code>CI_BRANCH_PREV</code>.</li>
+        <li><b><code>stable</code></b>: lo que usan todos por defecto.</li>
+        <li><b>Versión fija</b> (<code>v3.4.1</code>): para proyectos críticos que no quieren cambios sin aviso.</li>
+      </ul>
+      <div class="code"><div class="lbl"><span>Opcional en CONFIG_CICD</span><button type="button" data-copy>Copiar</button></div><pre><code>{ "templates": "stable", "cd": [ ... ] }</code></pre></div>
+    </div>
+    <div class="warn" style="margin-top:0"><b>El trade-off.</b> Descargar el script al correr es lo que permite arreglar con un Retry. A cambio, dos corridas del mismo pipeline pueden usar versiones distintas del script. Para compensarlo, cada job imprime el commit exacto que usó, y los proyectos críticos pueden fijar una versión.</div>
+  </div>
+</div></section>
+
+<section class="band" id="recetas"><div class="wrap">
+  <h2>Recetas: casos reales paso a paso</h2>
+  <p>Cada receta empieza clasificando el pedido y termina igual: MR, checks, canary, stable.</p>
+
+  <div class="recipe" id="receta-cf">
+    <h3>Desplegar varias Cloud Functions desde una carpeta</h3>
+    <p><span class="tag">plataforma: existe</span><span class="tag n">deployer: nuevo</span><span class="tag n">generador: expand (una vez)</span></p>
+    <p>El número de jobs depende de cuántas funciones tenga el repo. El generador puede saberlo porque <code>Assembling</code> corre con el código clonado: lista la carpeta antes de escribir el YAML.</p>
+    <ol class="steps">
+      <li><div><b>Capacidad <code>expand</code> en el generador</b><p>Solo la primera vez, el equipo de soporte. Después la reutiliza cualquier pieza: Cloud Run, workflows, varios charts.</p></div></li>
+      <li><div><b>Deployer <code>catalog/deployers/cloud-function/</code></b><p><code>deploy.sh</code> despliega <b>una</b> función; recibe <code>FUNCTION_DIR</code> y <code>FUNCTION_NAME</code>.</p></div></li>
+      <li><div><b>Contrato por función</b><p>Cada subcarpeta con un <code>function.yml</code> (runtime, entry point, memoria) es una función. Lo común queda en <code>CONFIG_CICD</code>.</p></div></li>
+      <li><div><b>Casos borde</b><p>Sin funciones: job informativo. Nombre inválido o <code>function.yml</code> roto: <code>config-error</code> solo para esa carpeta, las demás se despliegan. Más del máximo: error claro.</p></div></li>
+    </ol>
+    <div class="cols">
+      <div class="code"><div class="lbl"><span>deployer.yml</span><button type="button" data-copy>Copiar</button></div><pre><code>name: cloud-function
+platform: gcp
+expand:
+  over: directories
+  path: "${FUNCTIONS_DIR:-functions}"
+  marker: function.yml
+  job_name: "deploy-cf-{name}"
+  max: 50
+  only_changed: true
+steps:
+  validate: validate.sh
+  deploy: deploy.sh
+  rollback: rollback.sh</code></pre></div>
+      <div class="code"><div class="lbl"><span>Resultado con dos funciones</span><button type="button" data-copy>Copiar</button></div><pre><code>validate-functions
+deploy-cf-cobros          # en paralelo, Retry por separado
+deploy-cf-notificaciones  # resource_group por función</code></pre></div>
+    </div>
+  </div>
+
+  <div class="recipe" id="receta-azure">
+    <h3>Solo desplegar en Azure</h3>
+    <p><span class="tag">perfil: only-deploy existe</span><span class="tag n">plataforma: unificar</span><span class="tag n">deployer: uno por servicio</span></p>
+    <ol class="steps">
+      <li><div><b>Revisar el catálogo</b><p>Si <code>azure</code> y el deployer del servicio ya existen, no se programa nada: solo se entrega el JSON de ejemplo.</p></div></li>
+      <li><div><b>Plataforma <code>catalog/platforms/azure/</code></b><p>Un solo <code>login.sh</code>, que no imprime credenciales. Lo ideal es la federación OIDC (GitLab firma un <code>id_token</code> por job y Azure lo acepta) para no guardar ningún secreto; si no, CyberArk.</p></div></li>
+      <li><div><b>Deployer por servicio</b><p><code>azure-container-app/</code>, <code>azure-function/</code>, <code>azure-logic-app/</code>, <code>azure-webapp/</code>, cada uno con <code>deploy.sh</code>, <code>verify.sh</code> y <code>rollback.sh</code>.</p></div></li>
+      <li><div><b>Sacar lo fijo del código</b><p>Resource group, registry y nombre de la app pasan a <code>CONFIG_CICD</code> por ambiente.</p></div></li>
+      <li><div><b><code>only-deploy</code> exige un <code>artifact</code></b><p>Una imagen con su tag o un paquete. Si no viene: <code>config-error</code> con el motivo.</p></div></li>
+    </ol>
+    <div class="code"><div class="lbl"><span>CONFIG_CICD de ejemplo</span><button type="button" data-copy>Copiar</button></div><pre><code>{
+  "branch": "qa",
+  "ci": "only-deploy",
+  "type": "azure-container-app",
+  "platform": "azure",
+  "artifact": { "image": "miregistry.azurecr.io/webapi:${IMAGE_TAG}" },
+  "clusters": [
+    { "name": "azure-qa",
+      "AZURE_SUBSCRIPTION": "Suscripcion_QA",
+      "AZURE_RESOURCE_GROUP": "rg-apps-qa",
+      "CONTAINER_APP_NAME": "webapi-qa" }
+  ]
+}</code></pre></div>
+  </div>
+
+  <div class="recipe" id="receta-railway">
+    <h3>Desplegar en Railway (un SaaS externo)</h3>
+    <p><span class="tag n">plataforma: nueva</span><span class="tag n">deployer: nuevo</span><span class="tag n">aprobación: admin</span></p>
+    <ol class="steps">
+      <li><div><b>Viabilidad antes de programar</b><p>¿Los runners salen a internet? ¿Railway alcanza el registry? ¿Compliance aprueba enviar código o imágenes a un tercero? ¿Dónde vive el token? Si alguna respuesta es no, el flujo se detiene aquí.</p></div></li>
+      <li><div><b>Elegir el modo</b><p><b>Imagen</b> (recomendado): ustedes construyen y escanean, Railway solo despliega. <b>Código fuente</b>: Railway compila y se saltan los escaneos; si se permite, va como <code>experimental</code> y con aprobación explícita.</p></div></li>
+      <li><div><b>Piezas</b><p><code>platforms/railway/</code> con <code>login.sh</code>; <code>deployers/railway-service/</code> con <code>deploy.sh</code>, <code>verify.sh</code> (en un PaaS el deploy se acepta en segundos aunque la app falle después) y <code>rollback.sh</code>. El CLI va en la imagen toolkit, no se instala desde internet en cada job.</p></div></li>
+      <li><div><b>Prueba de error</b><p>Modo código fuente con perfil <code>source-code</code> debe generar un <code>config-error</code> claro.</p></div></li>
+    </ol>
+  </div>
+
+  <div class="recipe" id="receta-ace">
+    <h3>Poner valores en el chart (caso ACE 13)</h3>
+    <p><span class="tag">deployer helm: existe</span><span class="tag n">tecnología: ace, ace-12, ace-13</span><span class="tag n">contribuidores de values</span></p>
+    <p>Hoy el cálculo de values (identidad del pom, endpoints de WSRR) y el <code>helm upgrade</code> ocurren en el mismo job, y la diferencia entre ACE 12 y 13 es un <code>if</code> dentro del script.</p>
+    <ol class="steps">
+      <li><div><b>Decidir dónde va el valor</b><p>Fijo de un proyecto → repo <code>values-helm</code>. Igual para todos los ACE 13 → <code>ace-13/values/defaults.yaml</code>. Calculado al desplegar → un contribuidor. Llave nueva en el chart → release del repo del chart y <code>requires_chart</code>.</p></div></li>
+      <li><div><b>Variantes con herencia</b><p><code>ace</code> es la base (abstracta). <code>ace-12</code> y <code>ace-13</code> heredan y cambian imagen y ruta de configuración. El proyecto elige con <code>TEC_BUILD=ace-13</code>; el <code>if</code> desaparece.</p></div></li>
+      <li><div><b>Contribuidor nuevo</b><p>Por ejemplo <code>ace-13/values/mq-certs.sh</code>, que escribe <code>values.d/30-ace13-mq-certs.yaml</code>, registrado en el manifiesto con sus <code>requires</code>.</p></div></li>
+      <li><div><b>Checks extra</b><p><code>helm template</code> del chart con el merge final, para detectar llaves que el chart no acepta.</p></div></li>
+    </ol>
+    <div class="lane"><span>build-bar</span><i>→</i><span>build-image</span><i>→</i><span>push</span><i>→</i><span class="k">prepare-values</span><i>→</i><span>preview</span><i>→</i><span>deploy</span><i>→</i><span>verify</span></div>
+    <div class="code"><div class="lbl"><span>catalog/technologies/ace-13/technology.yml</span><button type="button" data-copy>Copiar</button></div><pre><code>name: ace-13
+extends: ace
+image: $QUAY_REGISTRY/base/ace13/ace-build:13.x
+variables:
+  OCPIPELINE_PATH: ace-13
+requires_chart: "&gt;=2.0.0"</code></pre></div>
+  </div>
+
+  <div class="recipe" id="receta-weblogic">
+    <h3>Agregar WebLogic desde cero</h3>
+    <p>Primero clasificar: “WebLogic” puede ser una tecnología, un deployer o una plataforma, según cómo se use.</p>
+    <div class="tw"><table class="stack">
+      <thead><tr><th>Pieza</th><th>A: contenedor en OpenShift</th><th>B: Admin Server en VMs</th></tr></thead>
+      <tbody>
+        <tr><td>Tecnología</td><td><b>Nueva</b>: <code>weblogic-wdt</code>, hereda de <code>mvn-java</code>, arma el dominio con WDT en la imagen</td><td>Reutiliza <code>mvn-java</code></td></tr>
+        <tr><td>Deployer</td><td>Reutiliza helm</td><td><b>Nuevo</b>: <code>weblogic-app</code> (lock, deploy, activate)</td></tr>
+        <tr><td>Plataforma</td><td>Reutiliza OCP</td><td><b>Nueva</b>: <code>weblogic-domain</code></td></tr>
+        <tr><td>Perfil</td><td>Reutiliza <code>source-code</code></td><td>Reutiliza <code>source-code</code></td></tr>
+        <tr><td>Python</td><td>No</td><td>No</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li><b>Lock de dominio:</b> en la opción B, el lock de edición es de todo el dominio. El manifiesto declara <code>concurrency: per-domain</code> y el generador pone un <code>resource_group</code>.</li>
+      <li><b>Liberar siempre:</b> <code>deploy.sh</code> libera el lock también si falla; si no, el Retry también falla.</li>
+      <li><b>Configuración aparte:</b> los cambios de dominio (datasources, JMS) van en un job separado y manual, con <code>validateModel</code> antes.</li>
+      <li><b>Prueba de integración:</b> un contenedor WebLogic de desarrollo como <code>service:</code> del job de prueba, para validar <code>deploy.sh</code>, <code>verify.sh</code> y <code>rollback.sh</code> contra una API real.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band alt" id="seguridad"><div class="wrap">
+  <h2>Seguridad: reglas del catálogo y pendientes de hoy</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Reglas para toda pieza</h3>
+      <ul>
+        <li>Ningún secreto en el repo: van en variables CI/CD protegidas y enmascaradas, o en CyberArk.</li>
+        <li><code>CONFIG_CICD</code> solo referencia secretos (<code>"$OPENSHIFT_TOKEN_DEV"</code>), nunca los contiene.</li>
+        <li>Ningún script imprime credenciales ni archivos de configuración completos.</li>
+        <li>Preferir identidad federada (OIDC) sobre secretos guardados.</li>
+        <li>TLS verificado por defecto; desactivarlo exige justificación en el manifiesto.</li>
+        <li>Un check del CI del repo busca secretos en cada MR.</li>
+        <li>Los flujos que hacen commits, MRs o aprobaciones usan un token con el mínimo permiso necesario y nunca lo imprimen.</li>
+        <li>Un hook que manda logs fuera del pipeline (como ai-diagnostics) enmascara tokens, contraseñas y JWT antes de enviar, y su endpoint debe estar aprobado por seguridad.</li>
+        <li>El log de <code>Assembling</code> muestra el YAML generado con los valores sensibles ocultos.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Hallazgos en el repo actual (rotar sin esperar al refactor)</h3>
+      <ul>
+        <li>Un token de service account de OpenShift en <code>tests/frameworks/java/quarkus.json</code>.</li>
+        <li>Dos secretos de service principal de Azure en <code>cloud/azure/</code> (<code>az-login.yml</code>, <code>despligue-logic-app.yml</code>, <code>azure-job-containerapp*.yml</code>).</li>
+        <li><code>az-login.yml</code> y <code>azure-anchors.yml</code> imprimen <code>AZURE_CLIENT_SECRET</code> en el log.</li>
+        <li>Contraseña de Nexus y credencial de WSRR en <code>application/anchors/ibm/mca_anchor.yml</code>; además se imprime <code>UDPBASE64</code>.</li>
+      </ul>
+      <p>Rotarlos en cada sistema y luego limpiar el historial de git.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="migracion"><div class="wrap">
+  <h2>Migración sin cortar el servicio</h2>
+  <ol class="steps">
+    <li><div><b>Congelar la salida actual <span class="tag n">hecho</span></b><p>Hecho con la matriz de 251 casos de <code>generator/tests/parity.py</code>, que compara contra <code>scripts/cicd.py</code> en cada cambio. Plan original: Generar con <code>cicd.py</code> el YAML de cada fixture y rama, y guardarlo como snapshot. Es la red de seguridad.</p></div></li>
+    <li><div><b>Generador nuevo junto al viejo <span class="tag n">hecho</span></b><p>Los valores actuales de <code>ci:</code> se vuelven perfiles con el mismo nombre. Ningún proyecto cambia su JSON.</p></div></li>
+    <li><div><b>Modo sombra <span class="tag n">hecho, falta el lab</span></b><p>Se activa con <code>DSO_SHADOW=true</code> y el resultado sale en el log de <code>Assembling</code>. Plan original: En cada pipeline real, <code>Assembling</code> corre los dos generadores. El viejo sigue mandando; el nuevo solo genera su YAML y un job informativo compara ambos y reporta diferencias. Nada cambia para el proyecto, y así se descubren casos que los fixtures no cubrían, con los <code>CONFIG_CICD</code> reales.</p></div></li>
+    <li><div><b>Migrar perfil por perfil</b><p>Empezar por <code>source-code</code> + helm + OCP. Cada pieza migrada debe reproducir el snapshot, salvo las correcciones decididas a propósito.</p></div></li>
+    <li><div><b>Migrar golden-image a un flujo</b><p>Cada parte actual tiene su script destino: el job <code>pgv</code> → <code>stale-check.sh</code>; <code>sync_main_to_default_branch()</code> → <code>sync-source.sh</code>; <code>prepare-merge-request</code> de <code>automerge.yml</code> → <code>prepare.sh</code>; los bloques golden de <code>push-image-anchor.yml</code> y <code>build-image-anchor.yml</code> → <code>promote.sh</code>; los <code>if</code> de rama en escaneos, deploy, versionado y <code>cicd.py</code> → <code>branch_policies</code>. Primero se agregan casos de prueba para la rama golden, que hoy no tienen.</p></div></li>
+    <li><div><b>Corregir inconsistencias con contratos comunes</b><p>Por ejemplo, hoy <code>type-run: manual</code> se ignora en blue-green; con un contrato común aplica igual en todas las estrategias.</p></div></li>
+    <li><div><b>Retirar lo viejo</b><p>Lo no migrado sigue en <code>legacy/</code>. Al final se eliminan las copias (<code>cicd-backup.py</code>, <code>cicd-lab.py</code>, <code>cicd3.py</code>, archivos <code>copy</code>).</p></div></li>
+  </ol>
+
+  <h3 id="rutas">Análisis de rutas del sistema actual</h3>
+  <p>Para no romper nada al cambiar, se corrió <code>scripts/cicd.py</code> con una matriz de <b>251 combinaciones</b> de <code>ci</code>, <code>type</code>, <code>platform</code>, <code>cd-mode</code>, estrategia y variables, y se revisó cada YAML generado. <b>160</b> salieron consistentes (sin contar un <code>include</code> vacío que GitLab tolera). El resto cae en alguno de los problemas de abajo, que se repiten en muchas combinaciones. Esa matriz es la base de los snapshots del paso 1.</p>
+
+  <h4>Rutas que hoy ya están rotas</h4>
+  <p>En la fase 1 se <b>conservaron todas</b> para que ningún pipeline cambie (ver <a href="#hoy">Implementado hoy</a>). Después, cada una se decide a propósito: se corrige, o se convierte en un <code>config-error</code> con mensaje claro.</p>
+  <div class="tw"><table class="stack">
+    <thead><tr><th>Ruta</th><th>Qué pasa hoy</th></tr></thead>
+    <tbody>
+      <tr><td><code>newapp</code></td><td><code>pipe-rollback.yml</code> sale inválido por la indentación del script de rollback</td></tr>
+      <tr><td><code>dataflow</code></td><td>El include apunta a <code>data-processing</code>, pero la carpeta real se llama <code>data-processsing</code></td></tr>
+      <tr><td><code>mlops-gcp</code> + <code>gcp</code></td><td><code>.trigger-dag</code> se usa pero no se incluye</td></tr>
+      <tr><td>blue-green + <code>ibm</code></td><td><code>.oc-identify-bg</code> se usa pero no se incluye</td></tr>
+      <tr><td>multi-job con 2 o más anchors</td><td>YAML inválido; necesita los anchors concatenados</td></tr>
+      <tr><td><code>pnpm-express</code></td><td>Falta <code>.build-pnpm-express</code></td></tr>
+      <tr><td><code>ios</code></td><td>Falta <code>/application/anchors/ios/ios-anchors.yml</code>, y <code>enmascarar_ios</code> nunca se llama: riesgo de que una contraseña salga en el log</td></tr>
+      <tr><td><code>ci: mirror</code></td><td>No genera prepare ni includes</td></tr>
+      <tr><td>multi-job-v2 store-procedure sin la carpeta</td><td><code>cicd.py</code> truena en <code>git show</code></td></tr>
+      <tr><td>Ramas duplicadas, o una contenida en otra</td><td>YAML inválido</td></tr>
+      <tr><td>Valores de cluster con <code>: </code></td><td>YAML inválido, porque no van entre comillas</td></tr>
+      <tr><td><code>type-run</code> con un valor inválido</td><td>Pasa sin validar</td></tr>
+      <tr><td><code>TEC_BUILD</code> o <code>CI_COMMIT_BRANCH</code> vacíos, o <code>cd</code> como objeto</td><td><code>cicd.py</code> truena y no corre nada</td></tr>
+      <tr><td>Entrada de <code>cd</code> sin <code>trigger</code></td><td>Genera la regla <code>$CI_PIPELINE_SOURCE == ""</code></td></tr>
+      <tr><td><code>type-run: manual</code> con blue-green</td><td>Se ignora</td></tr>
+      <tr><td>Cualquier cluster</td><td>Su <code>name</code> se filtra como variable del job</td></tr>
+    </tbody>
+  </table></div>
+
+  <h4>Comportamientos ocultos que hay que conservar (o cambiar a conciencia)</h4>
+  <div class="cols">
+    <div class="card"><ul>
+      <li><b>CD usa la primera coincidencia</b> de rama (<code>break</code>), mientras que CI usa todas.</li>
+      <li><b><code>flag_dast</code> es global</b>: lo que pasa en una rama afecta a la siguiente.</li>
+      <li><b>Archivos generados como efecto secundario</b> (<code>pipe-rollback.yml</code>, <code>pipe-rollout.yml</code>, <code>pipe-bluegreen-&lt;cluster&gt;.yml</code>): otros jobs los esperan con ese nombre exacto.</li>
+      <li><b>Los nombres de jobs son contrato</b>: se usan en <code>needs</code>.</li>
+    </ul></div>
+    <div class="card"><ul>
+      <li><b><code>CI_ONLY</code></b> apaga todo el CD.</li>
+      <li><b><code>CI_BRANCH_PREV</code></b> cambia todas las referencias de templates a otra rama (lo que será el canal <code>canary</code>).</li>
+      <li><b>Rollout dinámico</b> descarga <code>general/gitlab/rollout.py</code>, que no existe: hoy no hace nada y nadie lo nota.</li>
+      <li><b>Golden-image</b> no estaba cubierto por la matriz; hay que agregar sus casos antes de migrarlo.</li>
+    </ul></div>
+  </div>
+  <div class="warn"><b>Lo que no se pudo verificar desde el repo:</b> el lint real de GitLab (<code>/ci/lint</code>), los <code>CONFIG_CICD</code> que usan hoy los proyectos y el comportamiento en runtime. Para eso sirve el modo sombra.</div>
+</div></section>
+
+<section class="band alt" id="faq"><div class="wrap">
+  <h2>Preguntas frecuentes</h2>
+  <div class="cols">
+    <div class="card"><h3>¿Tengo que saber Python para agregar algo?</h3><p>No. Se escribe un manifiesto YAML y scripts Bash. Python solo cambia cuando se necesita una capacidad nueva para todos, y eso lo hace soporte.</p></div>
+    <div class="card"><h3>¿Por qué no se cae todo si mi pieza está mal?</h3><p>Porque el generador valida cada pieza y, si una falla, genera un <code>config-error</code> solo para ella. Y como el YAML casi no tiene includes, hay pocas cosas que impidan crear el pipeline.</p></div>
+    <div class="card"><h3>¿Cuándo basta un Retry y cuándo no?</h3><p>Basta cuando el arreglo está en un script del template o en una variable CI/CD. No basta cuando cambia el código del proyecto o <code>CONFIG_CICD</code>, que se leen al crear el pipeline.</p></div>
+    <div class="card"><h3>¿Cómo sé qué versión usó un job?</h3><p>Hoy: el encabezado de <code>Assembling</code> y de cada job generado muestra la versión del generador y la ref y commit de templates. Con <code>run-step.sh</code> (siguiente fase), también el canal de cada script.</p></div>
+    <div class="card"><h3>¿Puedo probar sin hacer push?</h3><p>Sí: el generador tiene modo local para ver el YAML, y cada script se ejecuta en la misma imagen del job con podman.</p></div>
+    <div class="card"><h3>¿Cuál es la diferencia entre un perfil y un flujo?</h3><p>El perfil son los pasos de un pipeline (build, scan, deploy). El flujo es un proceso que cruza varios pipelines y ramas, como golden-image. Un proyecto tiene un perfil por rama y puede tener varios flujos activos.</p></div>
+    <div class="card"><h3>¿Por qué el job del flujo aparece en <code>dev</code> si no hace nada?</h3><p>Porque quien decide si aplica es <code>trigger.sh</code>, y ese script corre dentro del job. Sale en naranja con el motivo y no afecta al pipeline.</p></div>
+    <div class="card"><h3>¿Puedo poner cualquier lógica en <code>trigger.sh</code>?</h3><p>Sí, siempre que solo decida: sin commits ni cambios, rápido, con el motivo impreso y leyendo los nombres de los parámetros <code>FLOW_*</code>.</p></div>
+    <div class="card"><h3>¿Qué pasa con los proyectos actuales?</h3><p>Nada: sus JSON siguen funcionando, porque los perfiles conservan los nombres actuales de <code>ci:</code>. Con la v2, el pipeline generado es el mismo; solo cambia el log.</p></div>
+    <div class="card"><h3>¿Cómo regreso al generador anterior?</h3><p>Pon <code>DSO_GENERATOR=legacy</code> en el proyecto o en el grupo. Si la v2 no se puede descargar o tiene un error interno, el regreso es automático y el log lo dice con ⚠.</p></div>
+    <div class="card"><h3>¿Cómo sé si la v2 genera lo mismo que antes en mi proyecto?</h3><p>Pon <code>DSO_SHADOW=true</code>: <code>Assembling</code> corre los dos generadores y dice “Mismo pipeline que el generador anterior” o avisa de la diferencia.</p></div>
+    <div class="card"><h3>¿Cómo veo el diagnóstico de IA de un job que falló?</h3><p>Con <code>APPLY_AI_DIAGNOSTICS=true</code> y <code>AI_API_TOKEN</code> en el grupo, abre el log del job que falló: al final viene “DIAGNÓSTICO DE ERROR CON IA” con la causa probable y la solución.</p></div>
+  </div>
+  <footer><p>Wiki de templates-ci: fase 1 implementada (generador v2 2.0.0) y diseño de las siguientes fases. Los nombres de imágenes y registries en los ejemplos usan variables como <code>$QUAY_REGISTRY</code>.</p></footer>
+</div></section>
+
+<script>
+{
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      const pre = b.closest('.code').querySelector('pre');
+      try { await navigator.clipboard.writeText(pre.innerText); b.textContent = 'Copiado'; }
+      catch (e) { b.textContent = 'No se pudo copiar'; }
+      setTimeout(() => { b.textContent = 'Copiar'; }, 1600);
+    });
+  }
+  const links = [...document.querySelectorAll('nav.scroll a')];
+  const map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const spy = new IntersectionObserver(es => {
+    for (const e of es) if (e.isIntersecting) {
+      links.forEach(a => a.classList.remove('on'));
+      const a = map.get(e.target.id);
+      if (a) { a.classList.add('on'); a.parentElement.scrollTo({ left: a.offsetLeft - 16 }); }
+    }
+  }, { rootMargin: '-40% 0px -55% 0px' });
+  for (const id of map.keys()) { const s = document.getElementById(id); if (s) spy.observe(s); }
+}
+</script>
+</body>
+</html>

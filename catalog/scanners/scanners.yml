@@ -1,0 +1,45 @@
+# Escaneos de seguridad (antes: add_includes_by_security_scanning y el bloque DAST de
+# add_includes_by_type_deploy en scripts/cicd.py). La decision de cuales van la toma el
+# generador con las variables APPLY_*; aqui solo estan los archivos de cada uno.
+name: scanners
+owner: equipo-seguridad
+status: stable
+
+checkmarx:
+  description: SAST y SCA. Se activa con APPLY_SAST_SCA=true.
+  includes:
+    - /security/checkmarx/checkmarx.yml
+    - /security/checkmarx/checkmarx-anchor.yml
+
+secrets:
+  description: Deteccion de secretos. Se activa con APPLY_SECRETS=true.
+  includes:
+    - /security/secrets/detect-secrets.yml
+
+clair:
+  description: Escaneo de contenedor (default de CONTAINER_SCAN).
+  includes:
+    - /security/clair/clair.yml
+
+tenable:
+  description: Escaneo de contenedor cuando CONTAINER_SCAN es distinto de clair.
+  includes:
+    - /security/tenable/tenable.yml
+
+dast:
+  description: DAST con AppScan. Se activa con APPLY_DAST=true en perfiles con DAST.
+  local:
+    - /security/appscan/dast_aut.yml
+    - /security/check-vulnerabilities-dast.yml
+  remote:
+    - /security/appscan/dast_remote.yml
+    - /security/appscan/dast_remote_anchor.yml
+    - /security/check-vulnerabilities-dast.yml
+
+# Jobs "vacios" que reemplazan a los escaneos apagados, para que los needs no fallen.
+no_scanning:
+  sast_sca: /security/no-scanning-sast-sca.yml
+  container: /security/no-scanning-container.yml
+  dast: /security/no-scanning-dast.yml
+  dast_container: /security/no-scanning-dast-container.yml
+  dast_container_sast: /security/no-scanning-dast-container-sast.yml

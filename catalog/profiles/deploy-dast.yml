@@ -1,0 +1,15 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: deploy-dast
+owner: equipo-soporte
+status: stable
+description: Solo despliega y corre DAST.
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: enable-after
+requires_tec_build: false
+includes:
+  - prepare
+  - project-factory
+  - default-rules
+  - security
+security:
+  container_placeholders: false

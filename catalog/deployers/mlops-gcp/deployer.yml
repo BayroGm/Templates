@@ -1,0 +1,15 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: mlops-gcp
+owner: equipo-soporte
+status: stable
+includes:
+  - /cloud/gcp/mlops/upload-gcp.yml
+scripts:
+  deploy:
+    gcp: deploy-gcp.snip
+    gcp-artifact: deploy-gcp-artifact.snip
+    NA: deploy-na.snip
+behavior:
+  deploy_without_platform: true
+  rollback_job: false

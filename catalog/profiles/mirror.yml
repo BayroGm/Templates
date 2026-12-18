@@ -1,0 +1,10 @@
+# Perfil = valor de "ci" en CONFIG_CICD. Migrado desde generate_ci_from_json (scripts/cicd.py).
+name: mirror
+owner: equipo-soporte
+status: stable
+description: Espejo de repositorio. Hoy no genera includes ni jobs de CI (igual que scripts/cicd.py).
+# enable | disable | keep | enable-after | if-apply-dast (decide si se genera DAST en el CD)
+dast: keep
+requires_tec_build: false
+deploy_includes: false
+includes: []

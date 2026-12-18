@@ -1,0 +1,9 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_platform / generate_login_script / generate_after_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: mulesoft
+owner: equipo-soporte
+status: stable
+runner_tag: "$RUNNER_DOCKER"
+includes: []
+scripts:
+  login: login.snip

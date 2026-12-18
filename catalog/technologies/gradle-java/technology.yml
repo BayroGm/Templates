@@ -1,0 +1,11 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_for_package_manager).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: gradle-java
+owner: equipo-soporte
+status: stable
+includes:
+  - /application/anchors/gradle/gradle-package.yml
+  - /application/anchors/gradle/gradle-test.yml
+  - /application/anchors/gradle/gradle-deploy.yml
+# Anchors que usa el generador (deben existir en los includes):
+#   build: .build-gradle-java  unit-test: .unit-test-gradle-java  deploy-artifacts: .deploy-gradle-java

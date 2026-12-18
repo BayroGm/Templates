@@ -1,0 +1,37 @@
+# Includes comunes de los perfiles que construyen (antes: add_includes_general_jobs en scripts/cicd.py).
+# El orden importa: es el mismo orden en que se escriben en el include del pipeline.
+name: general-jobs
+owner: equipo-soporte
+status: stable
+
+# Siempre, en este orden.
+base:
+  - /general/gitlab/variables-power.yml
+  - /general/gitlab/automerge.yml
+  - /general/gitlab/commit-file.yml
+  - /general/gitlab/prepare_appsettings_azure.yml
+  - /general/sonarqube/sonar.yml
+  - /general/gitlab/prepare.yml
+
+# Despues de base va project-factory (si APPLY_PROJECT_FACTORY=true) y luego estas reglas.
+rules:
+  - /general/gitlab/default-rules.yml
+
+# Solo si el perfil construye imagen (profile.builds_image).
+image:
+  - /general/quay/credentials.yml
+  - /general/podman/push-image-anchor.yml
+  - /general/quay/delete-anchor.yml
+
+# Segun "build-image" de la entrada de CONFIG_CICD. Cualquier otro valor usa default.
+build_image:
+  podman: /general/podman/build-image-shell.yml
+  no-build: ""
+  default: /general/podman/build-image.yml
+
+# Al final, salvo en los perfiles con vulnerability_check: false.
+vulnerabilities:
+  - /security/check-vulnerabilities.yml
+
+# Se agrega cuando APPLY_PROJECT_FACTORY=true (sin ref, igual que antes).
+project_factory: /application/banorte/project-factory/gitlab-factory.yml

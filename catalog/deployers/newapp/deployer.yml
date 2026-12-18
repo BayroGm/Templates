@@ -1,0 +1,14 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_type_deploy / generate_*_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: newapp
+owner: equipo-soporte
+status: stable
+includes:
+  - /general/quay/master.yml
+  - /general/openshift/master.yml
+scripts:
+  deploy:
+    any: deploy.snip
+  delete: delete.snip
+  rollback: rollback.snip
+  vanity: vanity.snip

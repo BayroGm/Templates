@@ -1,0 +1,11 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_for_package_manager).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: nuget-dotnet
+owner: equipo-soporte
+status: stable
+includes:
+  - /application/anchors/nuget/nuget-package.yml
+  - /application/anchors/nuget/nuget-test.yml
+  - /application/anchors/nuget/nuget-deploy.yml
+# Anchors que usa el generador (deben existir en los includes):
+#   build: .build-nuget-dotnet  unit-test: .unit-test-nuget-dotnet  deploy-artifacts: .deploy-nuget-dotnet

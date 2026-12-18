@@ -1,0 +1,14 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_by_platform / generate_login_script / generate_after_script).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: ocp
+owner: equipo-soporte
+status: stable
+runner_tag: "$RUNNER_DOCKER"
+includes:
+  - /general/openshift/login.yml
+  - /general/openshift/anchors/oc-identify-bg.yml
+  - /general/openshift/anchors/oc-get-route-din.yml
+scripts:
+  login: login.snip
+  after: after.snip
+  identify: identify.snip

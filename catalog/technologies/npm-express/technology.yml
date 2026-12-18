@@ -1,0 +1,8 @@
+# Migrado automaticamente desde scripts/cicd.py (add_includes_for_package_manager).
+# Cambiar este archivo cambia los pipelines de todos los proyectos que lo usan.
+name: npm-express
+owner: equipo-soporte
+status: stable
+extends: _npm
+# Anchors que usa el generador (deben existir en los includes):
+#   build: .build-npm-express  unit-test: .unit-test-npm-express  deploy-artifacts: .deploy-npm-express
