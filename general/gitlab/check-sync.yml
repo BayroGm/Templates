@@ -1,0 +1,46 @@
+check-sync:
+  stage: check-sync
+  image:
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+
+  script:
+    - |
+      echo "========================================"
+      echo " Validando sincronizacion de rama"
+      echo "========================================"
+      echo "Rama actual:  $CI_COMMIT_BRANCH"
+      echo "Rama default: $CI_DEFAULT_BRANCH"
+      echo ""
+
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        echo "OK: La rama actual es la rama default."
+        echo "No es necesario validar sincronizacion."
+        exit 0
+      fi
+
+      git fetch origin "$CI_DEFAULT_BRANCH"
+
+      if git merge-base --is-ancestor "origin/$CI_DEFAULT_BRANCH" HEAD; then
+        echo "OK: $CI_COMMIT_BRANCH esta sincronizada con $CI_DEFAULT_BRANCH."
+        echo "Continuando con el pipeline..."
+      else
+        echo ""
+        echo "ERROR: $CI_COMMIT_BRANCH NO esta sincronizada con $CI_DEFAULT_BRANCH."
+        echo "$CI_DEFAULT_BRANCH contiene cambios que $CI_COMMIT_BRANCH aun no tiene."
+        echo ""
+        echo "Para sincronizar ejecuta:"
+        echo ""
+        echo "  git checkout $CI_COMMIT_BRANCH"
+        echo "  git pull origin $CI_COMMIT_BRANCH"
+        echo "  git fetch origin $CI_DEFAULT_BRANCH"
+        echo "  git merge origin/$CI_DEFAULT_BRANCH"
+        echo "  git push origin $CI_COMMIT_BRANCH"
+        echo ""
+        echo "Despues vuelve a ejecutar el pipeline."
+        echo ""
+
+        exit 1
+      fi
+
+  tags:
+    - $RUNNER_DOCKER

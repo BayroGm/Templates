@@ -1,0 +1,311 @@
+variables:
+#  GROUP_NAME: "b15b-micro"
+#  API_NAME: "b15b-micro"
+  API_VERSION: ${API_VERSION}
+# API_SERVICE_URL: "/api/json/b15b-micro/ConsultaMovimientos"
+
+stages:
+  - build
+  - push-image
+  - deploy-app
+  - test-app
+
+include:
+  - local: /general/quay/credentials.yml
+
+build-dev-image:
+   tags:
+     - $RUNNER_DOCKER
+   image: registry.redhat.io/rhel8/buildah:8.6
+   stage: build
+   environment:
+     name: Development/$CI_COMMIT_REF_SLUG
+   rules:
+   - if: $CI_COMMIT_REF_SLUG =~ /^dev-release-.*/
+     when: always
+     allow_failure: true
+   - if: $CI_COMMIT_REF_SLUG =~ /^dev-.*/
+     when: manual
+     allow_failure: true
+   - if: $CI_PIPELINE_SOURCE == "trigger"
+     when: always
+     allow_failure: true
+   - when: never
+   script:
+     - echo "Downloanding artifacts..."
+     - bash ./getArtifacts.sh
+     - echo "Build Docker Image..."
+     - bash ./build.sh
+   variables:
+     #Image create to dev registry
+     #CONTAINER_REGISTRY_URL: "${GLOBAL_CONTAINER_REGISTRY_URL_DEV}"
+     #CONTAINER_REGISTRY_USER: "${GLOBAL_CONTAINER_REGISTRY_USER_DEV}"
+     #CONTAINER_REGISTRY_TOKEN: "${GLOBAL_CONTAINER_REGISTRY_TOKEN_DEV}"
+     CONTAINER_REGISTRY_PROYECT: "apb00782-ol-openbanking"
+     URL_IMAGE_NAME: "${QUAY_REGISTRY}/${CONTAINER_REGISTRY_PROYECT}/${API_NAME}:${API_VERSION}"
+     JAR_FILE: "${API_NAME}-${API_VERSION}.jar"
+     ARTIFACT_URL: "$GLOBAL_ARTIFACT_URL/repository/openlegacy/${GROUP_NAME}/${API_NAME}/${API_VERSION}/${JAR_FILE}"
+     YAML_FILE: "configs/${API_NAME}.yaml"
+     DOCKER_FILE: "builds/openlegacy-app.docker"
+
+deploy-to-dev:
+  tags:
+    - $RUNNER_DOCKER
+  image: quay.ocp.banorte.com/base/helm
+  stage: deploy-app
+  environment:
+    name: Development/$CI_COMMIT_REF_SLUG
+  #needs: ["build-dev-image"]
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^dev-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^dev-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Deploy app to Development"
+    - oc login --insecure-skip-tls-verify --token=${K8S_TOKEN} $K8S_API_URL
+    - bash ${DEPLOY_SCRIPT}
+  variables:    
+    API_VERSION: ${API_VERSION}
+    K8S_API_URL: "${GLOBAL_K8S_API_URL_DEV}"
+    K8S_TOKEN: "${GLOBAL_K8S_TOKEN_DEV}"
+    k8S_PROYECT: "ap00782-ol"
+    DEPLOY_SCRIPT: "./deployToDev.sh"
+    AMBIENTE: "desarrollo"
+
+deploy-to-lab:
+  tags:
+    - $RUNNER_DOCKER
+  image: quay.ocp.banorte.com/base/helm
+  stage: deploy-app
+  #when: manual
+  environment:
+    name: Laboratorio/$CI_COMMIT_REF_SLUG
+  #needs: ["push-image-to-lab"]
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^lab-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^lab-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Deploy app to Laboratorio"
+    - oc login --insecure-skip-tls-verify --token=${K8S_TOKEN} $K8S_API_URL
+    - bash ${DEPLOY_SCRIPT}
+  variables:
+    K8S_API_URL: "${GLOBAL_K8S_API_URL_LAB}"
+    #K8S_TOKEN: "${GLOBAL_K8S_TOKEN_LAB}"
+    #k8S_PROYECT: "openlegacy-api"
+    K8S_TOKEN: "${GLOBAL_K8S_TOKEN_LAB1}"
+    k8S_PROYECT: "ap00782-ol"
+    DEPLOY_SCRIPT: "./deployToLab.sh"
+    AMBIENTE: "laboratorio"
+
+deploy-to-int:
+  tags:
+    - $RUNNER_DOCKER
+  #image: registry.redhat.io/openshift4/ose-cli:latest
+  #image: quay.ocp.banorte.com/base/helm
+  image: quay.ocp.banorte.com/base/helm
+  stage: deploy-app
+  #when: manual
+  environment:
+    name: Integration/$CI_COMMIT_REF_SLUG
+  #needs: ["push-image-to-qa1"]
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^int-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^int-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Deploy app to Integration"
+    - oc login --insecure-skip-tls-verify --token=${K8S_TOKEN} $K8S_API_URL
+    - bash ${DEPLOY_SCRIPT}
+  variables:
+    K8S_API_URL: "${GLOBAL_K8S_API_URL_QA3_OPB}"
+    K8S_TOKEN: "${GLOBAL_K8S_TOKEN_QA3_OPB}"
+    API_NAME: "${API_NAME}"
+    k8S_PROYECT: "apb00782-ol-openbanking"
+    DEPLOY_SCRIPT: "./deployToInt.sh"
+    AMBIENTE: "integracion"
+
+deploy-to-prepro:
+  tags:
+    - $RUNNER_DOCKER
+  image: quay.ocp.banorte.com/base/helm
+  stage: deploy-app
+  when: manual
+  environment:
+    name: Preproduction/$CI_COMMIT_REF_SLUG
+  #needs: ["push-image-to-qa2"]
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^qa-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^qa-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Deploy app to PREPRODUCCION 2"
+    - oc login --insecure-skip-tls-verify --token=${K8S_TOKEN} $K8S_API_URL
+    - bash ${DEPLOY_SCRIPT}
+  variables:
+    K8S_API_URL: "${GLOBAL_K8S_API_URL_QA4_OPB}"
+    K8S_TOKEN: "${GLOBAL_K8S_TOKEN_QA4_OPB}"
+    #k8S_PROYECT: "openlegacy-api"
+    k8S_PROYECT: "apb00782-ol-openbanking"
+    DEPLOY_SCRIPT: "./deployToQA.sh"
+    AMBIENTE: "preproduccion"
+
+test-app-dev:
+  tags:
+    - $RUNNER_DOCKER
+  image: 
+    name: docker.io/loadimpact/k6:latest
+    entrypoint: [""]
+  stage: test-app
+  environment:
+    name: Development/$CI_COMMIT_REF_SLUG
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^dev-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^dev-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Test app Development"
+    - k6 run --vus $VIRTUAL_USERS --rps $REQUEST_PER_SECOND --duration $TEST_DURATION $K6_JS
+  variables:
+    K6_JS: "./testing/openlegacy.js"
+    API_TESTDATA_FILE: "test_data.json"
+    API_BASE_URL: "https://openlegacyopb-api-services.apps.dev-1.ocp.banorte.com"
+    #API_SERVICE_URL: "/api/json/b390-micro/ServiciosRetiroSinPlastico"
+    K6_INSECURE_SKIP_TLS_VERIFY: "true"
+    VIRTUAL_USERS: "1"
+    REQUEST_PER_SECOND: "1"
+    TEST_DURATION: "10s"
+
+test-app-lab:
+  tags:
+    - $RUNNER_DOCKER
+  image: 
+    name: docker.io/loadimpact/k6:latest
+    entrypoint: [""]
+  stage: test-app
+  environment:
+    name: Laboratorio/$CI_COMMIT_REF_SLUG
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^lab-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^lab-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Test app Laboratorio"
+    - k6 run --vus $VIRTUAL_USERS --rps $REQUEST_PER_SECOND --duration $TEST_DURATION $K6_JS
+  variables:
+    K6_JS: "./testing/openlegacy.js"
+    API_TESTDATA_FILE: "test_data.json"
+    API_BASE_URL: "https://openlegacyopb-api-services.apps.lab.ocp.banorte.com"
+    #API_SERVICE_URL: "/api/json/b390-micro/ServiciosRetiroSinPlastico"
+    K6_INSECURE_SKIP_TLS_VERIFY: "true"
+    VIRTUAL_USERS: "1"
+    REQUEST_PER_SECOND: "1"
+    TEST_DURATION: "10s"
+
+test-app-int:
+  tags:
+    - $RUNNER_DOCKER
+  image: 
+    name: docker.io/loadimpact/k6:latest
+    entrypoint: [""]
+  stage: test-app
+  environment:
+    name: Integration/$CI_COMMIT_REF_SLUG
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^int-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^int-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Test app Integration"
+    - k6 run --vus $VIRTUAL_USERS --rps $REQUEST_PER_SECOND --duration $TEST_DURATION $K6_JS
+  variables:
+    K6_JS: "./testing/openlegacy.js"
+    API_TESTDATA_FILE: "test_data.json"
+    API_BASE_URL: "https://openlegacyopb-api-services.apps.qa-3.ocp.banorte.com"
+    #API_SERVICE_URL: "/api/json/b390-micro/ServiciosRetiroSinPlastico"
+    K6_INSECURE_SKIP_TLS_VERIFY: "true"
+    VIRTUAL_USERS: "1"
+    REQUEST_PER_SECOND: "1"
+    TEST_DURATION: "10s"
+
+test-app-prepro:
+  tags:
+    - $RUNNER_DOCKER
+  image: 
+    name: docker.io/loadimpact/k6:latest
+    entrypoint: [""]
+  stage: test-app
+  environment:
+    name: Preproduction/$CI_COMMIT_REF_SLUG
+  rules:
+  - if: $CI_COMMIT_REF_SLUG =~ /^qa-release-.*/
+    when: always
+    allow_failure: true
+  - if: $CI_COMMIT_REF_SLUG =~ /^qa-.*/
+    when: manual
+    allow_failure: true
+  - if: $CI_PIPELINE_SOURCE == "trigger"
+    when: always
+    allow_failure: true
+  - when: never
+  script:
+    - echo "Test app Preroduction"
+    - k6 run --vus $VIRTUAL_USERS --rps $REQUEST_PER_SECOND --duration $TEST_DURATION $K6_JS
+  variables:
+    K6_JS: "./testing/openlegacy.js"
+    API_TESTDATA_FILE: "test_data.json"
+    API_BASE_URL: "https://openlegacy-api-services.apps.qa-4.ocp.banorte.com"
+    #API_SERVICE_URL: "/api/json/b390-micro/ServiciosRetiroSinPlastico"
+    K6_INSECURE_SKIP_TLS_VERIFY: "true"
+    VIRTUAL_USERS: "1"
+    REQUEST_PER_SECOND: "1"
+    TEST_DURATION: "10s"

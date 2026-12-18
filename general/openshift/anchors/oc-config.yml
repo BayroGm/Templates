@@ -1,0 +1,134 @@
+.validateVariablesConfigmapsSecret:
+  script: |
+    
+    # Tomar las variables de gitlab para usarlas , de lo contrario tomar algunas default (configmap, secret).
+    if [ -z ${CONFIGMAP_NAME} ]; then
+      CONFIGMAP_NAME_APPLY="configmap";
+    else
+      CONFIGMAP_NAME_APPLY=$CONFIGMAP_NAME;
+    fi;
+    if [ -z ${SECRET_NAME} ]; then
+      SECRET_NAME_APPLY="secret";
+    else
+      SECRET_NAME_APPLY=$SECRET_NAME;
+    fi;
+
+    # Mostrar recomendacion, de configuración del pipeline
+    echo -e "${INFO}Recomendacion debe existir el secret y configmap";
+    echo -e "El nombre default del configmap es '$CONFIGMAP_NAME_APPLY' y el secret '$SECRET_NAME_APPLY' y las variables en gitlab deben ser con el nombre 'CONFIGMAP' &  'SECRET' ";
+    echo -e "Estos nombres puedes ser cambiandos remplazando la variable CONFIGMAP_NAME & SECRET_NAME, para aplicarlos en openshift con otro nombre. ${TXT_CLEAR}";
+    
+    # Validar configmap file exista en environment de gitlab
+    if [ -z ${CONFIGMAP} ]; then  
+      echo -e  "${INFO} Agregar yaml file Name:CONFIGMAP como variable CICD ${TXT_CLEAR}";
+    else
+      echo "Aplicando el configmap";  
+      cat "$CONFIGMAP" > configmap.yml 
+      oc apply -f configmap.yml -n $OC_NAMESPACE
+    fi;
+
+    # Validar secret file exista en environment de gitlab
+    if [ -z ${SECRET} ]; then
+      echo -e "${INFO} Agregar yaml file Name:SECRET como variable CICD ${TXT_CLEAR}";
+    else  
+      cat "$SECRET" > secret.yml
+      oc apply -f secret.yml -n $OC_NAMESPACE
+    fi;
+    
+# Nota! Cada vez que se ejecuta un oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY_NAME, genera un replicacion controllers.
+.setSecretConfigMap:
+  script: |
+
+      # Validar config map & secret exist, si existen se aplican al ReplicacionController
+      oc get ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY -o json > dc.json
+
+      if [[ ! -z ${CONFIGMAP} && ! -z ${SECRET}  ]]; then      
+        
+        echo -e " oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY configmap $CONFIGMAP_NAME_APPLY";
+        echo -e " oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY secret $SECRET_NAME_APPLY";
+        oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p'[{"op":"add","path":"/spec/template/spec/containers/0/envFrom","value":[{"prefix":"","configMapRef":{"name":"'$CONFIGMAP_NAME_APPLY'"}},{"prefix":"","secretRef":{"name":"'$SECRET_NAME_APPLY'"}}]}]' --namespace $OC_NAMESPACE  # 2>&1 /dev/null || echo -e "${ERROR} No fue posible asignar configmap y secret ${TXT_CLEAR}"; 
+      
+      # Validar existencia del confimap, Si existe configmap se aplica
+      elif [ ! -z ${CONFIGMAP} ]; then     
+      
+        echo -e "No se cuenta con secret en las variables de cicd, pero si el configmap";   
+        
+        # TODO Cambiar el ajuste de la configuraciones  BUG - 20 juno 2024
+        # Al configrar el Configmap elimina la realción del secreto , planchando la configuración del deployment
+        echo -e " oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY configmap $CONFIGMAP_NAME_APPLY";
+
+        # oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p '[{"op":"add","path":"/spec/template/spec/containers/0/envFrom/-","value":{"prefix":"","configMapRef":{"name":'$CONFIGMAP_NAME_APPLY'}}}]' --namespace $OC_NAMESPACE  # 2>&1 /dev/null || echo -e "${ERROR} No fue posible asignar configmap $CONFIGMAP_NAME_APPLY en dc $OC_DEPLOY ${TXT_CLEAR}"; 
+      
+        indiceCM=$(jq -r '.spec.template.spec.containers[0].envFrom | to_entries | .[] | select(.value.configMapRef != null) | .key' dc.json)
+        if [ -z ${indiceCM} ]; then
+          echo "No existe configmap en el deployment, se agrega a envFrom"
+          oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p '[{"op":"add","path":"/spec/template/spec/containers/0/envFrom/-","value":{"prefix":"","configMapRef":{"name":'$CONFIGMAP_NAME_APPLY'}}}]' --namespace $OC_NAMESPACE # 2>&1 /dev/null || echo -e "${ERROR} No fue posible agregar configmap $CONFIGMAP_NAME_APPLY en dc $OC_DEPLOY ${TXT_CLEAR}";  
+        else 
+          echo "Existe configmap en el deployment, se actualiza name en envFrom indice $indiceCM"
+          oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p '[{"op":"replace","path":"/spec/template/spec/containers/0/envFrom/'$indiceCM'/configMapRef/name","value":'$CONFIGMAP_NAME_APPLY'}]' --namespace $OC_NAMESPACE # 2>&1 /dev/null || echo -e "${ERROR} No fue posible actualizar configmap $CONFIGMAP_NAME_APPLY en dc $OC_DEPLOY ${TXT_CLEAR}";
+        fi;  
+
+      # Validar existencia del secret, Si existe secret se aplica
+      elif [ ! -z ${SECRET} ]; then  
+        
+        # TODO Cambiar el ajuste de la configuraciones  BUG - 20 juno 2024        
+        # Al configrar el Secret elimina la realción del secreto , planchando la configuración del deployment
+        
+        echo -e "No se cuenta con configmap en las variables de cicd, pero si el secret";    
+
+
+        indiceSecret=$(jq -r '.spec.template.spec.containers[0].envFrom | to_entries | .[] | select(.value.secretRef != null) | .key' dc.json)
+        if [ -z ${indiceSecret} ]; then
+          echo "No existe secret en el deployment, se agrega a envFrom"
+          oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p '[{"op":"add","path":"/spec/template/spec/containers/0/envFrom/-","value":{"prefix":"","secretRef":{"name":'$SECRET_NAME_APPLY'}}}]' --namespace $OC_NAMESPACE # 2>&1 /dev/null || echo -e "${ERROR} No fue posible agregar secret $SECRET_NAME_APPLY en dc $OC_DEPLOY ${TXT_CLEAR}";  
+        else 
+          echo "Existe secret en el deployment, se actualiza name en envFrom indice $indiceSecret"
+          oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p '[{"op":"replace","path":"/spec/template/spec/containers/0/envFrom/'$indiceSecret'/secretRef/name","value":'$SECRET_NAME_APPLY'}]' --namespace $OC_NAMESPACE # 2>&1 /dev/null || echo -e "${ERROR} No fue posible actualizar secret $SECRET_NAME_APPLY en dc $OC_DEPLOY ${TXT_CLEAR}";
+        fi;  
+
+        echo -e " oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY secret $SECRET_NAME_APPLY";
+        # oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --type json -p '[{"op":"add","path":"/spec/template/spec/containers/0/envFrom/-","value":[{"prefix":"","secretRef":{"name":'$SECRET_NAME_APPLY'}}]}]' --namespace $OC_NAMESPACE # 2>&1 /dev/null || echo -e "${ERROR} No fue posible asignar secret $SECRET_NAME_APPLY en dc $OC_DEPLOY ${TXT_CLEAR}";       
+      fi;  
+
+      # Configuración de HealthCheck HEALTH_CHECK_PATH (ENV) Ejemplo: /actuator/health
+      if [ ! -z ${HEALTH_CHECK_PATH_LIVENESS} ]; then
+        echo "Asignar el health check livenessProbe";
+        echo "HEALTH_CHECK_PATH_LIVENESS   =    $HEALTH_CHECK_PATH_LIVENESS"
+        oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --patch="{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"$OC_DEPLOY\",\"livenessProbe\":{\"httpGet\":{\"path\":\"$HEALTH_CHECK_PATH_LIVENESS\",\"port\":$HEALTH_CHECK_PORT}}}]}}}}"
+        
+      fi;
+
+
+      if [ ! -z ${HEALTH_CHECK_PATH_READINESS} ]; then
+        echo "Asignar el health check readinessProbe";
+        echo "HEALTH_CHECK_PATH_READINESS   =  $HEALTH_CHECK_PATH_READINESS"
+        oc patch ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --patch="{\"spec\":{\"template\":{\"spec\":{\"containers\":[{\"name\":\"$OC_DEPLOY\",\"readinessProbe\":{\"httpGet\":{\"path\":\"$HEALTH_CHECK_PATH_READINESS\",\"port\":$HEALTH_CHECK_PORT}}}]}}}}"
+        
+      fi;
+
+.oc-config:
+  script: 
+      
+      - echo -e "\e[0Ksection_start:`date +%s`:openshift_configmap_secrets[collapsed=true]\r\e[0KSET CONFIGMAP-SECRET";
+
+      - echo -e " ${INFO} PATCH ConfigMap/Secrets ${TXT_CLEAR} ";  
+      - !reference [.validateVariablesConfigmapsSecret, script]
+      # ¿Existen dos versiones?
+      - echo "Add reference configmap/secret to DC "      
+      #- if [[ -z ${LAST_VERSION} || -z ${PREV_VERSION} ]];  then     
+      - if [[ -z ${OC_BLUE_GREEN} ]]; then  
+      -      echo -e "Apply configmap&secrets";    
+      -      OC_DEPLOY=${OC_DEPLOY_NAME}
+      -      !reference [.setSecretConfigMap, script]      
+      -  else 
+      -      echo -e "Apply configmap&secrets blue&green...";
+      -      echo -e "Apply blue config";
+      -      OC_DEPLOY=${OC_DEPLOY_NAME}"-blue"
+
+      -      !reference [.setSecretConfigMap, script]
+      -      echo -e "Apply green config";
+      -      OC_DEPLOY=${OC_DEPLOY_NAME}"-green"
+      -      !reference [.setSecretConfigMap, script]
+      - fi;
+
+      - echo -e "\e[0Ksection_end:`date +%s`:openshift_configmap_secrets\r\e[0K"

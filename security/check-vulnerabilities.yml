@@ -1,0 +1,67 @@
+
+check-vulnerabilities:
+  stage: test
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables:
+    CHECK_DAST: false
+  needs:
+    - job: sast-checkmarx-scan
+      artifacts: true
+      optional: true
+    - job: sca-checkmarx-scan
+      artifacts: true
+      optional: true
+    - job: apifuzzer_fuzz
+      artifacts: true
+      optional: true
+    - job: kics-iac-sast
+      artifacts: true
+      optional: true
+    - job: yelp-secret-detection
+      artifacts: true
+      optional: true
+    # - job: dast-appscan
+    #   artifacts: true
+    #   optional: true
+    - job: container-scanning-clair
+      artifacts: true
+      optional: true
+    - job: container-scanning-tenable
+      artifacts: true
+      optional: true
+    - job: tenable-report
+      artifacts: true
+      optional: true
+    - job: no-scanning
+      artifacts: true
+      optional: true
+  rules:
+    - !reference [.rules-development, rules]
+    #- !reference [.rules-feature, rules]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-standard, rules]
+    - if: $CHECK_VULNERABILITIES_TEST != null 
+  tags:
+    - $RUNNER_DOCKER
+    
+  script: |
+
+      if [[ "$PRUEBA_DISMISS" == "true" ]]; then
+        curl -o replicate-dismiss-cs.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Freplicate%2Ddismiss%2Dcs.sh/raw?ref=main"
+        bash replicate-dismiss-cs.sh 
+      fi
+
+
+      curl -o check-vulnerabilities.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fcheck%2Dvulnerabilities.sh/raw?ref=main"
+      bash check-vulnerabilities.sh  
+  interruptible: true
+  retry: 1
+  allow_failure: false
+  artifacts:
+      paths:  
+        - dismissed.json
+        - dismissed_cs.json
+        - $CI_PROJECT_DIR/*json
+      reports:
+        dotenv: build.env
+

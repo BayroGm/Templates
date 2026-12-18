@@ -1,0 +1,127 @@
+.push-image-gcp:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/ubi8/podman:latest
+  # image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: push-image
+      artifacts: true
+      optional: true
+    - job: release
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: false
+      optional: true
+    - job: push-cuarentena-prod
+      artifacts: true
+      optional: true
+    - pipeline: $PARENT_PIPELINE_ID
+      job: Assembling
+  script:
+
+    - |
+      echo "Obteniendo tag de versión"
+      TAG_VERSION=$(echo $CI_REGISTRY_IMAG_QUAY | cut -d':' -f2)
+      echo "TAG $TAG_VERSION"
+
+      IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${TAG_VERSION}"
+      echo "IMAGE $IMAGE_GCP"
+      echo "IMAGE_GCP=$IMAGE_GCP" >>build.env
+      podman image tag $CI_REGISTRY_IMAG_QUAY $IMAGE_GCP
+      podman images
+      podman push --tls-verify=false $IMAGE_GCP
+
+      if [[ $CI_COMMIT_BRANCH == "main" && $LATEST_IMAGE == "true" ]]; then
+        echo "Deploy versión LATEST"
+        echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+        IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+        echo "IMAGE_GCP=$IMAGE_GCP" >>build.env
+        # podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest
+        podman image tag $CI_REGISTRY_IMAG_QUAY $IMAGE_GCP
+        podman images
+        podman push --tls-verify=false ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest
+      fi;
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  artifacts:
+    reports:
+      dotenv: build.env
+  tags:
+    - $RUNNER_DOCKER
+
+
+
+
+
+
+
+.vertex-pipeline:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+    PYTHONUNBUFFERED: "1"
+  image: 
+    name: quay.ocp.banorte.com/base/gcloud-sdk:vai-pipelines
+    pull_policy: always
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  script:
+    - echo "Obtención de variables de ambiente $CI_COMMIT_BRANCH"
+    - |
+      curl -o .env -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$CI_COMMIT_BRANCH%2F.env/raw?ref=main"
+    - export $(grep -v '^#' .env | xargs)
+    - echo "---------------------------------------------------"
+    - echo "Ejecucion de Vertex AI Pipeline con CONFIG_EVAL_FILE = $CONFIG_EVAL_FILE"
+    - echo "CONFIG_FILE_PATH = $CONFIG_FILE_PATH"
+    - |
+      curl -o $CONFIG_EVAL_FILE -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$CI_COMMIT_BRANCH%2F$CONFIG_EVAL_FILE/raw?ref=main"
+    # - cp "./${CONFIG_EVAL_FILE}" "$CONFIG_FILE_PATH"
+    - cat "./${CONFIG_EVAL_FILE}" > "$CONFIG_FILE_PATH"
+    - ls -lstrah "./${CONFIG_FILE_DIR}" 
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-pipeline "
+      cat ${CONFIG_EVAL_FILE}
+      echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+    - echo "Creación de entorno virtual e instalación de dependencias"  
+    - python --version 
+    - python3 --version
+    # - python -m venv .venv
+    # - source .venv/bin/activate  
+    # - pip install -r requirements.txt    
+    # - echo "Obtención de requirements.txt de ambiente $CI_COMMIT_BRANCH"
+    # - |
+    #   curl -o requirements.txt -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_BASE_IMAGE/repository/files/requirements.txt/raw?ref=$CI_COMMIT_BRANCH"
+    # - pip install --no-cache-dir --upgrade pip --index-url http://15.128.127.18:8081/repository/modelosanaliticos-python/simple --trusted-host 15.128.127.18 --timeout 90 && pip install --no-cache-dir --index-url http://15.128.127.18:8081/repository/modelosanaliticos-python/simple --trusted-host 15.128.127.18 --timeout 90 -r requirements.txt
+    - echo "Ejecutar Vertex AI Pipeline definido en $VERTEX_AI_PIPELINE_DEFINITION"
+    - |
+      if [[ ! -z ${PYTHON_PATH_SCRIPT} ]]; then
+        # export PYTHONPATH=$(pwd)/src
+        export PYTHONPATH=$PYTHONPATH:$(pwd)/$PYTHON_PATH_SCRIPT
+        echo "PYTHONPATH    $PYTHONPATH"
+      fi;
+    - python $VERTEX_AI_PIPELINE_DEFINITION
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    paths:   
+        - "*.json"

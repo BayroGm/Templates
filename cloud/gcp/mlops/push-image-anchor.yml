@@ -1,0 +1,44 @@
+.push-image-gcp:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  #image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  # variables:
+    # DOCKER_DRIVER: overlay2
+    # LOCATION: us-central1
+    # PROJECT_ID: bnt-lakehouse-anlt-pro
+    # REPOSITORY: vertex-ai-docker
+    # IMAGE: superv-training-aft
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  before_script: 
+    # Login a registry productivo de banorte para hacer pull
+    - podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY" || echo "Error login quay $QUAY_REGISTRY";
+    - podman pull $CI_REGISTRY_IMAG_QUAY
+    # Login a artifact registry de GCP
+    - GCP_SA_JSON=${!NAME_VAR_SA}
+    - podman login --username _json_key --password-stdin https://${LOCATION}-docker.pkg.dev < $GCP_SA_JSON
+  script:
+    - >
+      if [ -z "$CI_COMMIT_TAG" ]; then
+        TAG=develop-$CI_COMMIT_SHORT_SHA
+      else
+        TAG=$CI_COMMIT_TAG
+      fi
+    - echo $TAG
+    - podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE}:${TAG}
+    - podman images
+    - podman push --tls-verify=false --format=v2s2 ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE}:${TAG} 
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER

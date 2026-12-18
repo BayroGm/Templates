@@ -1,0 +1,84 @@
+.build-flutter:
+  image: 
+    name: $BUILD_IMAGE_VERSION
+    pull_policy: always
+  stage: build
+  variables:
+    BUILD_IMAGE_VERSION: quay.ocp.banorte.com/base/flutter:latest # Instalar GIT
+    GIT_STRATEGY: fetch
+    #BIOCATCH_TOKEN: BIOCATCH_TOKEN
+    #OUTPUT_FILE: ap1137-bud-common-wf.zip
+    #DOWNLOAD_URL: http://15.128.127.18:8081/repository/nombre-de-tu-repositorio-raw/ap1137-bud-common-wf.zip
+    #SECURE_FILES_DOWNLOAD_PATH: '.'
+  script: 
+    # - curl --silent "https://gitlab.com/gitlab-org/incubation-engineering/mobile-devops/download-secure-files/-/raw/main/installer" | bash
+    # No existe el CI (integración continua por ambiente) 
+    #- cat ${ENV_DEV} >> .env
+    # - cat ${ENV_DEV} >> .env.dev
+    # - cat ${ENV_PROD} >> .env.prod
+  
+    - flutter clean
+    
+    #- flutter upgrade
+    
+    - ls -l
+    - dart --version
+    - flutter --version
+    
+    #- logear gitlab
+    - git config --global user.email $GITLAB_USER_EMAIL
+    - git config --global user.name $GITLAB_USER_LOGIN
+    - git config --global http.sslVerify false
+    
+    - git config --global url."https://oauth2:${ACCESS_TOKEN}@lnxocpgit1.dev.ocp.banorte.com:5443/".insteadOf "https://lnxocpgit1.dev.ocp.banorte.com:5443/"    
+    - |
+      if [ -n "$BIOCATCH_TOKEN" ]; then
+        echo "Configurando token de BioCatch..."
+        
+        dart pub token add https://biocatchdev.jfrog.io/artifactory/api/pub/flutter-virtual-dev/ --env-var BIOCATCH_TOKEN
+      fi
+
+    #-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    #-  PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+    # - echo |-------------------------------------------------------------------|
+    # - BUILD_VERSION12=$(git rev-parse --short=7 HEAD 2>/dev/null)
+    # - echo $BUILD_VERSION12
+
+    - flutter pub get
+    - cat pubspec.lock
+
+    # - echo |-------------------------------------------------------------------|
+    # - BUILD_VERSION12=$(git rev-parse --short=7 HEAD 2>/dev/null)
+    # - echo $BUILD_VERSION12
+
+    # - dart run build_runner build 2> /dev/null || echo "Ocurrio un error al aplicarlo"
+    # #- dart run build_runner build --delete-conflicting-outputs --verbose 2> /dev/null || echo "Ocurrio un error al aplicarlo"+
+    # #- dart run build_runner build --delete-conflicting-outputs 2> /dev/null || echo "Ocurrio un error al aplicarlo"
+    # #- flutter build web
+    # #- flutter build web --release --dart-define=flavor=development --target=lib/config/flavors/main_development.dart --web-renderer=canvaskit
+    # #- flutter build web --pwa-strategy=none --release --dart-define=flavor=development --target=lib/config/flavors/main_development.dart 
+    # - flutter build web --pwa-strategy=none
+    - |
+      if [ "$CI_FLUTTER_LIBRARY" = "TRUE" ]; then
+        echo "Proyecto es librería, ejecutando build_runner con pub..."
+        dart pub run build_runner build --delete-conflicting-outputs --verbose 2> /dev/null \
+          || echo "Ocurrió un error al aplicarlo"
+        flutter analyze
+      else
+        echo "Proyecto es app, ejecutando build_runner normal y flutter build web..."
+        dart run build_runner build 2> /dev/null \
+          || echo "Ocurrió un error al aplicarlo"
+        flutter build web --release --pwa-strategy=none
+      fi
+    - ls -l
+  artifacts:
+    paths:
+      - build/web
+    expire_in: 180 days
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: true
+  allow_failure: false

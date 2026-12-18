@@ -1,0 +1,374 @@
+# PASE DE REGISTRY EXTERNO -> CUARENTENA -> PRODUCTIVO
+stages:
+  - build
+  - test
+  - deploy
+
+
+include:
+
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/auditoria.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+
+  - local: /general/quay/credentials.yml
+  #- local: /general/podman/push-image-anchor.yml
+
+  - local: /security/check-vulnerabilities.yml
+
+  - local: /security/anchors-pipe/externo-interno-anchor.yml
+
+
+get-repositorys:
+  extends: .get-repositorys
+  stage: build
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-staging, rules]
+    - !reference [.rules-production, rules]
+  # image:
+  #   name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  # # environment: $CI_COMMIT_BRANCH
+  # tags:
+  #   - $RUNNER_DOCKER
+  # variables:
+  #   GIT_STRATEGY: clone
+  # script: 
+
+
+  #   - SOURCE_REGISTRY=$(cat "config.json" | jq -r '.["source-repository"].registry')
+  #   - SOURCE_IMAGE=$(cat "config.json" | jq -r '.["source-repository"].image')
+  #   - SOURCE_ORGANIZATION=$(cat "config.json" | jq -r '.["source-repository"].organization')
+  #   - SOURCE_TAG=$(cat "config.json" | jq -r '.["source-repository"].tag')
+  #   - SOURCE_REPOSITORY_USER=$(cat "config.json" | jq -r '.["source-repository"].credentials.user')
+  #   - SOURCE_REPOSITORY_PASS=$(cat "config.json" | jq -r '.["source-repository"].credentials.pass')
+
+  #   - echo "SOURCE_REGISTRY=$SOURCE_REGISTRY" >> build.env
+  #   - echo "SOURCE_IMAGE=$SOURCE_IMAGE" >> build.env
+  #   - echo "SOURCE_ORGANIZATION=$SOURCE_ORGANIZATION" >> build.env
+  #   - echo "SOURCE_TAG=$SOURCE_TAG" >> build.env
+  #   - echo "SOURCE_REPOSITORY_USER=$SOURCE_REPOSITORY_USER" >> build.env
+  #   - echo "SOURCE_REPOSITORY_PASS=$SOURCE_REPOSITORY_PASS" >> build.env
+
+
+  #   - TARGET_REGISTRY=$(cat "config.json" | jq -r '.["target-repository"].registry')
+  #   - TARGET_IMAGE=$(cat "config.json" | jq -r '.["target-repository"].image')
+  #   - TARGET_ORGANIZATION=$(cat "config.json" | jq -r '.["target-repository"].organization')
+  #   - TARGET_TAG=$(cat "config.json" | jq -r '.["target-repository"].tag')
+  #   - TARGET_REPOSITORY_USER=$(cat "config.json" | jq -r '.["target-repository"].credentials.user')
+  #   - TARGET_REPOSITORY_PASS=$(cat "config.json" | jq -r '.["target-repository"].credentials.pass')
+
+  #   - echo "TARGET_REGISTRY=$TARGET_REGISTRY" >> build.env
+  #   - echo "TARGET_IMAGE=$TARGET_IMAGE" >> build.env
+  #   - echo "TARGET_ORGANIZATION=$TARGET_ORGANIZATION" >> build.env
+  #   - echo "TARGET_TAG=$TARGET_TAG" >> build.env
+  #   - echo "TARGET_REPOSITORY_USER=$TARGET_REPOSITORY_USER" >> build.env
+  #   - echo "TARGET_REPOSITORY_PASS=$TARGET_REPOSITORY_PASS" >> build.env
+
+  #   - URL_IMAGE_NAME_CUARENTENA="$QUAY_REGISTRY_CUARENTENA/$SOURCE_ORGANIZATION:$SOURCE_TAG";
+  #   - echo "URL_IMAGE_NAME_CUARENTENA=$URL_IMAGE_NAME_CUARENTENA" >> build.env
+  # artifacts:
+  #   reports:
+  #     dotenv: build.env
+  #   expire_in: never
+  # needs:
+  #   - job: prepare
+  #     artifacts: false
+  #     optional: true
+
+
+
+
+
+push-external-cuarentena:
+  extends: .push-external-cuarentena
+  stage: build
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-staging, rules]
+    - !reference [.rules-production, rules]
+  # image: quay.ocp.banorte.com/base/ubi8/podman
+  # # environment: $CI_COMMIT_BRANCH
+  # tags:
+  #   - $RUNNER_DOCKER
+  # variables:
+  #   GIT_STRATEGY: clone
+  # retry: 1
+  # script: |
+  #   # Mostrar variables
+  #   echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0KEnvironment "
+  #   env
+  #   echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+
+  #   URL_IMAGE_NAME_EXTERNO="$SOURCE_IMAGE:$SOURCE_TAG";
+  #   if [[ ! -z ${SOURCE_REPOSITORY_PASS} ]]; then 
+  #     podman login --tls-verify=false ${SOURCE_REGISTRY} -u ${SOURCE_REPOSITORY_USER} -p ${SOURCE_REPOSITORY_PASS} 2> /dev/null || echo "Error login quay ${SOURCE_REGISTRY}";
+  #   elif [[ ! -z ${SA_JSON} ]]; then
+  #     podman login --username _json_key --password-stdin ${SOURCE_REGISTRY} < $SA_JSON
+  #   fi;
+    
+  #   podman pull $URL_IMAGE_NAME_EXTERNO --tls-verify=false;
+
+  #   echo "Pull de $URL_IMAGE_NAME_EXTERNO exitoso"
+
+  #   # URL_IMAGE_NAME_CUARENTENA="$QUAY_REGISTRY_CUARENTENA/$SOURCE_ORGANIZATION:$SOURCE_TAG";
+  #   echo "URL_IMAGE_NAME_CUARENTENA=$URL_IMAGE_NAME_CUARENTENA"
+  #   # echo "URL_IMAGE_NAME_CUARENTENA="$URL_IMAGE_NAME_CUARENTENA >> build.env
+
+  #   podman tag $URL_IMAGE_NAME_EXTERNO $URL_IMAGE_NAME_CUARENTENA ;
+  #   podman images ;
+  #   podman login --tls-verify=false ${QUAY_REGISTRY_CUARENTENA}/${SOURCE_ORGANIZATION} -u ${QUAY_USER_CUARENTENA} -p ${QUAY_PASS_CUARENTENA} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY_CUARENTENA}";
+  #   podman push $URL_IMAGE_NAME_CUARENTENA --tls-verify=false ;
+  # artifacts:
+  #   reports:
+  #     dotenv: build.env
+  # needs:
+  #   - job: get-repositorys
+  #     artifacts: true
+  #     optional: true
+
+
+
+
+
+
+
+container-scanning-clair:
+  extends: .container-scanning-clair
+  stage: test
+  rules:
+    - if: $OC_DEPLOY_NAME == "weblogic-operator" 
+    # - !reference [.rules-development, rules-mr]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-staging, rules]
+    - !reference [.rules-production, rules]
+    # - !reference [.rules-development, rules-manual]
+  # image: quay.ocp.banorte.com/base/cicd/nodejs:latest
+  # variables:
+  #   TAG: latest
+  # #  GIT_STRATEGY: clone 
+  # #extends: .Clair
+  # script: |
+
+  #       if [[ -z ${CLAIR_DISABLE} ]]; then 
+  #           echo "si aplica escaneo de IMAGEN CLAIR";  
+  #       else 
+  #           echo "no aplica escaneo de IMAGEN CLAIR"; 
+  #           exit 0;
+  #       fi;
+
+  #       ls -lstra
+
+  #       # Mostrar variables
+  #       echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0KEnvironment "
+  #       env
+  #       echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+  #       # yum install -y nodejs jq && yum clean packages 
+
+  #       echo "=== Obteniendo Escaneo Clair ===";
+
+  #       HeaderAuth="Authorization: Bearer ${QUAY_APP_TOKEN_CUARENTENA}";
+  #       echo "HeaderAuth=$HeaderAuth";
+        
+  #       # Agregar organizacion 
+  #       if [[ -z ${QUAY_ORGANIZATION_CUARENTENA} ]]; 
+  #       then
+  #           echo "Variable de QUAY_ORGANIZATION_CUARENTENA no asignada en proyecto o grupo, se tomara el del usuario";
+  #           QUAY_ORGANIZATION_CUARENTENA="$QUAY_USER_CUARENTENA";  
+  #           echo "la  organizacion se asigna al usuario de las credenciales $QUAY_ORGANIZATION_CUARENTENA";   
+  #       else 
+  #           echo "La  variable de la organización del la imagen es $QUAY_ORGANIZATION_CUARENTENA";      
+  #       fi;
+  #       if [[ -z ${QUAY_REPOSITORY} ]];
+  #       then
+  #           QUAY_REPOSITORY="$QUAY_ORGANIZATION_CUARENTENA/$SOURCE_ORGANIZATION";
+  #           echo "QUAY_REPOSITORY sustituido por $QUAY_REPOSITORY";
+  #       fi;
+        
+
+  #       # Si no tiene repositorio asignado de quay, tomara la que pueda armar con el user/name_project        
+  #       echo "QUAY_REPOSITORY es $QUAY_REPOSITORY";
+  #       COUNT=0;
+  #       for NAME_REPOSITORY in $(echo $QUAY_REPOSITORY | sed "s/,/ /g")
+  #       do 
+  #           let COUNT=$COUNT+1;
+  #           if [[ $NAME_REPOSITORY == *"/"* ]]; then
+  #             echo "La imagen contiene el detalle de que repositorio";
+  #             SCANING_REPOSITORY="$NAME_REPOSITORY";              
+  #           fi;
+
+  #           echo "Escanear el repositorio $SCANING_REPOSITORY";
+
+  #           UrlImagenInfo=${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY};
+  #           IMAGEN_INFO=$(curl -X GET -H "${HeaderAuth}" $UrlImagenInfo -k );       
+
+  #           UrlGetSha="${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY}/tag/";
+  #           echo "UrlGetSha=$UrlGetSha";            
+  #           MANIFEST_DIGEST=$(curl -X GET -H "${HeaderAuth}" $UrlGetSha -k | jq '.tags[0].manifest_digest' | sed -n 1,1p | sed 's/"//g')
+            
+  #           echo "INFO IMAGEN - $IMAGEN_INFO";
+  #           # Esta variable es super importante para dar visibilidad de que se escaneo
+  #           IMAGEN=$(echo $IMAGEN_INFO | jq '. | .namespace +":"+ .name');            
+  #           echo "Manifest_digest del cual se obtendra el escaneo $MANIFEST_DIGEST";
+  #           # Validar obtención del digest
+  #           if [[ ${MANIFEST_DIGEST} == "null" ]];
+  #           then
+  #             echo -w "${ERROR} No se encuentra el MANIFEST_DIGEST o manifest a escanear";
+  #             exit 1;
+  #           fi;
+
+  #           echo "====================================== PUBLIC IMAGE =";
+  #           # Marcar visible la imagen
+  #           UrlPublic="${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY}/${MANIFEST_DIGEST}/visibility";
+  #           echo "Hacer publica la imagen; $UrlPublic";
+            
+  #           curl  --request PUT -H  "${HeaderAuth}" --form  "visibility=public" $UrlPublic -k ;            
+  #           curl  --request PUT -H  "${HeaderAuth}" --data '{"visibility":"public"}' $UrlPublic -k ;
+
+
+  #           echo "====================================== GET REPORT =";
+  #           # Crear url para consulta del reporte
+  #           UrlGetReporte="${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY}/manifest/${MANIFEST_DIGEST}/security?vulnerabilities=true";
+  #           echo "UrlGetReporte=$UrlGetReporte";
+            
+  #           while [[ "$(curl -s -o /dev/null -I -w ''%{http_code}''  -H  "${HeaderAuth}" $UrlGetReporte -k )" != "200" ]]; do sleep 5 ;done;
+
+  #           curl  -X GET -H  "${HeaderAuth}"  $UrlGetReporte -k | jq '.'  > clair-scanning-report.json
+  #           # Por ahora se obtiene la imagen des este dato.
+  #           export IMAGE="${QUAY_SERVER_CUARENTENA}/repository/$SCANING_REPOSITORY/manifest/$MANIFEST_DIGEST?tab=vulnerabilities";
+  #           echo "Ruta de la imagen $IMAGE";
+            
+  #           #Contenido del script, que convierte el json de clair al formato de gitlab
+
+  #           echo "====================================== CONVERT GITLAB JSON =";
+  #           curl -o index.js -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fclair%2Fclair%2Dconvert%2Dcontainer%2Dscanning%2Dreport.js/raw?ref=main"
+  #           node index.js
+  #           ls -lstra
+  #           cat convert.json > "gl-container-scanning-report-$COUNT.json"
+            
+  #       done;
+        
+  #       # cat gl-container-scanning-report-*.json > gl-container-scanning-report-full.json            
+
+  #       cat gl-container-scanning-report-*.json > gl-container-scanning-report.json       
+  
+  #       ls -lstra
+  #       # Fucionar vulnerabilidades- # Funcionar array 
+  #       #find . -type f -name 'gl-container-scanning-report-*.json' -exec cat {} + | jq -s '.[].vulnerabilities' | jq -s 'add'
+  #       jq '.vulnerabilities[]' gl-container-scanning-report-*.json | jq -s > vulnerabilities.json
+  #       # Fucionar las remediaciones
+  #       jq '.remediations[]' gl-container-scanning-report-*.json | jq -s > remediations.json
+        
+  #       echo "Obteniendo el extracto para funcionar";
+
+  #       # Pasandole el archivo como variable
+  #       # Tomar el ultimo escaneo y agregarle el conjunto de vulnerabilidades y remediaciones.
+  #       # jq --argjson variable $vulnes '.vulnerabilities = $variable' convert.json > a.json
+  #       jq '.vulnerabilities = 'input'' convert.json vulnerabilities.json > vulnerabilidades.json
+        
+  #       echo -e "\e[0Ksection_start:`date +%s`:info_openshift[collapsed=true]\r\e[0KINFO QUAY - SERVER"        
+  #       cat vulnerabilidades.json;      
+  #       echo -e "\e[0Ksection_end:`date +%s`:info_openshift\r\e[0K"
+    
+  #       # jq --argjson variable $remediaciones '.remediations = $remediaciones' a.json > b.json
+  #       jq '.remediations = 'input'' vulnerabilidades.json remediations.json > remediaciones.json
+        
+
+  #       echo -e "\e[0Ksection_start:`date +%s`:info_openshift[collapsed=true]\r\e[0KINFO FOR GIT - SERVER"     
+  #       cat remediaciones.json;
+  #       echo -e "\e[0Ksection_end:`date +%s`:info_openshift\r\e[0K"
+
+  #       # Si tiene multiples imagenes
+  #       if [[ $COUNT > 1 ]]; then
+  #         echo "Se realizo más de una consulta del escaneo";
+  #         cat remediaciones.json > gl-container-scanning-report.json 
+  #       fi;
+
+  #       ls -lstra  
+  # needs:
+  #   - job: push-external-cuarentena
+  #     optional: true
+  #     artifacts: true
+  #   - job: get-repositorys
+  #     artifacts: true
+  #     optional: true
+  #   # - job : build-image
+  #   #   optional: true
+  #   #   artifacts: true
+  #   # - job : ace-build-image
+  #   #   optional: true
+  #   #   artifacts: true
+  #   # - job : push-cuarentena
+  #   #   optional: true
+  #   #   artifacts: true      
+  # tags:
+  #   - $RUNNER_DOCKER
+  # artifacts:
+  #   reports:
+  #     container_scanning: gl-container-scanning-report.json
+  #     dotenv: build.env
+  #   paths:   
+  #       - "*.json"
+  # retry: 2
+  # interruptible: true
+  # allow_failure: false
+
+
+
+
+push-cuarentena-prod:
+  extends: .push-cuarentena-prod
+  stage: deploy
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-staging, rules]
+    - !reference [.rules-production, rules]
+  # image: quay.ocp.banorte.com/base/ubi8/podman
+  # variables:
+  #   GIT_STRATEGY: clone
+  # # environment: $CI_COMMIT_BRANCH
+  # tags:
+  #   - $RUNNER_DOCKER
+  # retry: 1
+  # script: |
+  #   # Mostrar variables
+  #   echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0KEnvironment "
+  #   env
+  #   echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+
+  #   podman login --tls-verify=false ${QUAY_REGISTRY_CUARENTENA}/${SOURCE_ORGANIZATION} -u ${QUAY_USER_CUARENTENA} -p ${QUAY_PASS_CUARENTENA} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY_CUARENTENA}";
+  #   # podman login --tls-verify=false ${QUAY_REGISTRY_CUARENTENA} -u ${QUAY_USER_CUARENTENA} -p ${QUAY_PASS_CUARENTENA} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY_CUARENTENA}";
+  #   podman pull $URL_IMAGE_NAME_CUARENTENA --tls-verify=false;
+
+  #   echo "Pull de $URL_IMAGE_NAME_CUARENTENA exitoso"
+
+  #   URL_IMAGE_NAME_TARGET="$TARGET_IMAGE:$TARGET_TAG";
+  #   echo "URL_IMAGE_NAME_TARGET=$URL_IMAGE_NAME_TARGET"
+
+  #   podman tag $URL_IMAGE_NAME_CUARENTENA $URL_IMAGE_NAME_TARGET ;
+  #   podman images ;
+  #   if [[ "$TARGET_REGISTRY/$TARGET_ORGANIZATION" == "quay.ocp.banorte.com/application" ]]; then
+  #     podman login --tls-verify=false ${QUAY_REGISTRY} -u ${QUAY_USER} -p ${QUAY_PASS} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY}";
+  #   elif [[ "$TARGET_REGISTRY/$TARGET_ORGANIZATION" == "quay.ocp.banorte.com/custom" ]]; then
+  #     podman login --tls-verify=false ${QUAY_REGISTRY_PRD}/custom -u ${QUAY_USER_CUSTOM} -p ${QUAY_PASS_CUSTOM} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY}/custom";
+  #   else
+  #     podman login --tls-verify=false ${TARGET_IMAGE} -u ${TARGET_REPOSITORY_USER} -p ${TARGET_REPOSITORY_PASS} 2> /dev/null || echo "Error login quay ${TARGET_IMAGE}";
+  #   fi;
+  #   podman push $URL_IMAGE_NAME_TARGET --tls-verify=false ;
+  # needs:
+  #   - job: check-vulnerabilities
+  #     artifacts: true
+  #     optional: true
+  #   - job: prepare
+  #     artifacts: true
+  #     optional: true
+  #   - job: get-repositorys
+  #     artifacts: true
+  #     optional: true

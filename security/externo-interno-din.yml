@@ -1,0 +1,26 @@
+# PASE DE REGISTRY EXTERNO -> CUARENTENA -> PRODUCTIVO
+get-repositorys:
+  extends: .get-repositorys
+  stage: build
+  rules:
+    - !reference [.rules-standard, rules]
+
+
+push-external-cuarentena:
+  extends: .push-external-cuarentena
+  stage: build
+  rules:
+    - !reference [.rules-standard, rules]
+
+
+container-scanning-clair:
+  extends: .container-scanning-clair
+  stage: test
+  rules:
+    - !reference [.rules-standard, rules]
+
+push-cuarentena-prod:
+  extends: .push-cuarentena-prod
+  stage: test
+  rules:
+    - !reference [.rules-standard, rules]

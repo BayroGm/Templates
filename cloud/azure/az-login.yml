@@ -1,0 +1,37 @@
+.az-login:
+  stage: deploy
+  image: mcr.microsoft.com/azure-cli:latest
+  variables:
+    # Reemplaza con el nombre de tu Logic App (si aplica)
+    AZURE_CLIENT_ID: "3fbf2b28-05ab-459c-b1c8-4b5a1d482ae1"
+    # Configura como variable de entorno protegida
+    AZURE_CLIENT_SECRET: "KRL8Q~mAnJoksLSH5ua-xPaCwQVvaii2Xme7cdaF"
+    # Configura como variable de entorno protegida
+    AZURE_TENANT_ID: "5d638bf1-7afd-4f6e-a308-2245d53ac2db"
+  tags:
+    - $RUNNER_DOCKER 
+  interruptible: true
+  before_script: 
+    - echo "Logging in to Azure..."
+    - |          
+        if [[ ! -z ${CYBERARK_URL_SA} ]]; then
+          echo "Descargando credenciales..."
+          curl -k -o service-account.json "$CYBEARK_API"
+          echo "Extrayendo datos del JSON correcto..."
+          export AZURE_CLIENT_ID=$(jq -r '.ApplicationID' service-account.json)
+          export AZURE_CLIENT_SECRET=$(jq -r '.Content' service-account.json)
+          export AZURE_TENANT_ID=$(jq -r '.ActiveDirectoryID' service-account.json)
+          echo "Login en Azure..."
+        else
+          echo "Las credenciales serán obtenidas de variables de entorno gitlab AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET"
+        fi;
+    
+    - echo "AZ-LOGIN - AZURE_CLIENT_ID $AZURE_CLIENT_ID , AZURE_CLIENT_SECRET $AZURE_CLIENT_SECRET , AZURE_TENANT_ID $AZURE_TENANT_ID"
+ 
+    - az login --service-principal -u "$AZURE_CLIENT_ID" -p "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+    - az account set --subscription "$(az account list --query "[?isDefault].id" -o tsv)"
+    
+    - echo "Mostrar los permisos del client_id"
+    - SP_OBJECT_ID=$(az ad sp show   --id "$AZURE_CLIENT_ID" --query id -o tsv)   
+    - SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+    - az role assignment list --assignee "$SP_OBJECT_ID" --scope "/subscriptions/$SUBSCRIPTION_ID" --query "[].{Rol:roleDefinitionName, Scope:scope}"  -o table

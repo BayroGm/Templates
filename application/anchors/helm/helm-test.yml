@@ -1,0 +1,13 @@
+.unit-test-helm:
+  image: 
+      name: quay.ocp.banorte.com/base/helm 
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  interruptible: true
+  environment:
+    name: $CI_COMMIT_BRANCH
+  script:
+    - helm lint
+  tags:
+    - $RUNNER_DOCKER

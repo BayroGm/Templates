@@ -1,0 +1,42 @@
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: $CI_PIPELINE_SOURCE != 'merge_request_event'
+      when: always
+
+prepare:
+  needs:
+    - job: envs-vars
+      artifacts: true
+      optional: true
+  stage: build
+  image:
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables:
+    GIT_STRATEGY: clone
+    ID_GROUP_VERSIONES: 357
+  interruptible: true
+  script: |
+    echo $CI_SERVER_URL
+
+    curl -o general-functions-v3.sh -k \
+      -H "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+      "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/general%2Fgitlab%2Fgeneral%2Dfunctions%2Dv3.sh/raw?ref=${CI_BRANCH_PREV:-main}"
+
+    bash general-functions-v3.sh
+
+    echo "DOWNSTREAM_CI_PIPELINE_ID=$CI_PIPELINE_ID" >> build.env
+    echo "DOWNSTREAM_COMMIT_REF_NAME=$CI_COMMIT_REF_NAME" >> build.env
+    echo "DOWNSTREAM_CI_JOB_ID=$CI_JOB_ID" >> build.env
+
+    ls -lstrah
+    cat build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: never
+    paths:
+      - build.env
+  tags:
+    - $RUNNER_DOCKER

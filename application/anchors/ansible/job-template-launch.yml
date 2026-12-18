@@ -1,0 +1,48 @@
+
+.deploy-ansible:
+  stage: build
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables:
+    GIT_STRATEGY: clone
+    #ANSIBLE_URL: https://ansibleap.unix.banorte.com/
+    ANSIBLE_URL: 15.128.113.25
+    JOB_ID_TEMPLATE: 26
+  allow_failure: true
+  script: |
+      
+      echo "Branche Name:$CI_COMMIT_BRANCH";
+      echo "El CI_PROJECT_ID es:$CI_PROJECT_ID"
+      echo "El CI_JOB_TOKEN es:$CI_JOB_TOKEN"
+      echo "El Server (Clúster GitLab) es:$CI_SERVER_URL"
+      echo "EL CI_PIPELINE_ID es:$CI_PIPELINE_ID"
+
+      echo "URL COMPLETA:$CI_SERVER_URL/api/v4/projects/$CI_PROJECT_ID/pipelines/$CI_PIPELINE_ID/jobs"
+
+      # Curl a gitlab para obtener los jobs donde vamos a obtener el de ID del Job de Compilacion o build (Es donde se encuentra el JAR)      
+      response=$(curl -k --header "PRIVATE-TOKEN:$ACCESS_TOKEN_ANSIBLE" "$CI_SERVER_URL/api/v4/projects/$CI_PROJECT_ID/pipelines/$CI_PIPELINE_ID/jobs")
+      
+      # DEBUGEAR LOS JOBS DE COMPILACION echo "$response" | jq '.' ;
+
+      CI_JOB_ID_BUILD=$(echo "$response" | jq '.[] | select(.name == "build") | .id')
+      echo "El ID del job de Build Compilación de Jar es:$CI_JOB_ID_BUILD"
+      
+      # Generamos el payload del extra_vars -> CI_JOB_TOKEN
+      payload="{ \"extra_vars\":{\"git_token\":\"$ACCESS_TOKEN_ANSIBLE\", \"git_job_id\":\"$CI_JOB_ID_BUILD\", \"git_api\":\"$CI_API_V4_URL\", \"git_project_id\":\"$CI_PROJECT_ID\" }}"; # curl -k -X POST -H "Authorization:Bearer fIbGSTyvIRaGEn1JDBcdY2PleS9LRX" -H "Content-Type:application/json" --data "$payload" https://ansibleap.unix.banorte.com/api/v2/workflow_job_templates/484/launch/ -L
+      echo $payload
+
+      DECRYPTED_PASS=$(echo "$ANSIBLE_CONTROLLER_PASSWORD" | base64 -d )
+
+      # https://lnxawx1q.qa.unix.banorte.com/ url del ansible
+      ANSIBLE_EXEC="curl -X POST --user \"$ANSIBLE_CONTROLLER_USER:$DECRYPTED_PASS\" -H \"Content-Type:application/json\"  https://${ANSIBLE_URL}/api/controller/v2/job_templates/${JOB_ID_TEMPLATE}/launch -kL --data '$payload'  "
+      
+      # Mostrar el comando
+      echo "Ansible exec"
+      echo "$ANSIBLE_EXEC"
+
+      # Ejecutar el comando
+      eval "$ANSIBLE_EXEC"
+
+  tags: 
+    - $RUNNER_PODMAN
+    #- $RUNNER_DOCKER

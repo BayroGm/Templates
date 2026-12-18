@@ -1,0 +1,32 @@
+.build-helm:
+  image: 
+      name: quay.ocp.banorte.com/base/base:latest
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  interruptible: true
+  environment:
+    name: $CI_COMMIT_BRANCH
+  script:
+    - echo "Helm package & Push Nexus..."
+    
+    - ls -lstrah
+    - env | grep NEXUS_REPOSITORY_URL
+
+    # Validar que exista la url del repositorio nexus
+
+    -  curl -s -o /dev/null -I -w "%{http_code} ${NEXUS_REPOSITORY_URL}
+
+    # Obtener la versión y nombre desde el archivo Chart.yml
+    - HELM_CHART_NAME=$(grep -m1 name Chart.yaml | awk '{print $2}')
+    - HELM_CHART_VERSION=$(grep -m1 version Chart.yaml | awk '{print $2}')
+    
+    - helm lint 2>/dev/null
+    - helm package .
+    
+    - HELM_PACKAGE_FILE="$HELM_CHART_NAME-$HELM_CHART_VERSION.tgz"
+    - echo $HELM_PACKAGE_FILE;
+    
+    - curl -v --upload-file "${HELM_PACKAGE_FILE}" -u ${NEXUS_USER}:${NEXUS_PASS} ${NEXUS_REPOSITORY_URL}
+  tags:
+    - $RUNNER_DOCKER

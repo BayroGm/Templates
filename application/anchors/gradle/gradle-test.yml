@@ -1,0 +1,23 @@
+.unit-test-gradle-java:
+  image: quay.ocp.banorte.com/base/cicd/gradle-mirror:${BUILD_IMAGE_VERSION}
+  # image: quay.ocp.banorte.com/base/cicd/gradle:7.6-jdk17-alpine
+  variables:
+    BUILD_IMAGE_VERSION: 7.6-jdk17-alpine
+    GIT_STRATEGY: clone
+  stage: build
+  before_script:
+    - GRADLE_USER_HOME="$(pwd)/.gradle"
+    - export GRADLE_USER_HOME
+  script: gradle check
+  # cache:
+  #   key: "$CI_COMMIT_REF_NAME"
+  #   policy: pull
+  #   paths:
+  #     - build
+  #     - .gradle
+  needs:
+    - job: prepare
+      optional: false
+  tags:
+      - $RUNNER_DOCKER
+  allow_failure: true

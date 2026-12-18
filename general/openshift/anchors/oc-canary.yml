@@ -1,0 +1,90 @@
+.canary-route-patch:
+  script:
+    - |
+      echo "Verificando servicios..."
+
+      oc get svc "$OC_DEPLOY_NAME-stable" -n $OC_NAMESPACE || {
+        echo "Creando servicio STABLE..."
+        oc create service clusterip "$OC_DEPLOY_NAME-stable" --tcp=80:8080 -n $OC_NAMESPACE
+      }
+
+      oc get svc "$OC_DEPLOY_NAME-canary" -n $OC_NAMESPACE || {
+        echo "Creando servicio CANARY..."
+        oc create service clusterip "$OC_DEPLOY_NAME-canary" --tcp=80:8080 -n $OC_NAMESPACE
+      }
+
+      echo "Aplicando selectors..."
+
+      oc patch svc "$OC_DEPLOY_NAME-stable" -n $OC_NAMESPACE -p '{
+        "spec": { "selector": { "app": "'"$OC_DEPLOY_NAME"'-stable" } }
+      }'
+      oc patch svc "$OC_DEPLOY_NAME-canary" -p '{
+      "spec": { "selector": { "app": "'"$OC_DEPLOY_NAME"'-canary" } }
+      }'
+
+
+    - echo "Calculando weights..."
+    - STABLE_WEIGHT=$((100 - CANARY_WEIGHT))
+
+    - echo "======================================"
+    - echo "CANARY STEP $CANARY_WEIGHT%"
+    - echo "Traffic stable=$STABLE_WEIGHT% | canary=$CANARY_WEIGHT%"
+    - echo "======================================"
+
+    - echo "Aplicando canary en route..."
+
+    - oc patch route/$OC_DEPLOY_NAME -n $OC_NAMESPACE --type=merge -p '{"spec":{"to":{"name":"'"$OC_DEPLOY_NAME"'-stable","weight":'"$STABLE_WEIGHT"'},"alternateBackends":[{"kind":"Service","name":"'"$OC_DEPLOY_NAME"'-canary","weight":'"$CANARY_WEIGHT"'}]}}'
+
+    - echo "Validando route..."
+    - oc get route $OC_DEPLOY_NAME -n $OC_NAMESPACE -o yaml
+.canary-route-rollback-patch:
+  script:
+    - echo "Calculando weights..."
+    - CANARY_WEIGHT=0
+    - STABLE_WEIGHT=100
+
+    - echo "======================================"
+    - echo "CANARY STEP $CANARY_WEIGHT%"
+    - echo "Traffic v1=$STABLE_WEIGHT% | v2=$CANARY_WEIGHT%"
+    - echo "======================================"
+    - echo '{"spec":{"to":{"name":"'"$OC_DEPLOY_NAME"'-stable","weight":'"$STABLE_WEIGHT"'}}}'
+    - echo "Aplicando canary en route..."
+
+    - oc patch route/$OC_DEPLOY_NAME -n $OC_NAMESPACE --type=merge -p '{"spec":{"to":{"name":"'"$OC_DEPLOY_NAME"'-stable","weight":'"$STABLE_WEIGHT"'},"alternateBackends":[{"kind":"Service","name":"'"$OC_DEPLOY_NAME"'-canary","weight":'"$CANARY_WEIGHT"'}]}}'
+    - echo "Validando route..."
+    - oc get route $OC_DEPLOY_NAME -n $OC_NAMESPACE -o yaml
+.canary-route-promote-patch:
+  script:
+    - echo "Calculando weights..."
+    - CANARY_WEIGHT=100
+    - STABLE_WEIGHT=0
+
+    - echo "======================================"
+    - echo "CANARY STEP $CANARY_WEIGHT%"
+    - echo "Traffic v1=$STABLE_WEIGHT% | v2=$CANARY_WEIGHT%"
+    - echo "======================================"
+
+    - echo "Aplicando canary en route..."
+    - echo '{"spec":{"to":{"name":"'"$OC_DEPLOY_NAME"'-stable","weight":'"$STABLE_WEIGHT"'}}}'
+    - oc patch route/$OC_DEPLOY_NAME -n $OC_NAMESPACE --type=merge -p '{"spec":{"to":{"name":"'"$OC_DEPLOY_NAME"'-stable","weight":'"$STABLE_WEIGHT"'},"alternateBackends":[{"kind":"Service","name":"'"$OC_DEPLOY_NAME"'-canary","weight":'"$CANARY_WEIGHT"'}]}}'
+
+    - echo "Validando route..."
+    - oc get route $OC_DEPLOY_NAME -n $OC_NAMESPACE -o yaml
+
+    - echo "$CI_REGISTRY_IMAG_QUAY" 
+    - echo "===== PROMOTE FINAL (HELM) ====="
+
+    - echo "Promoviendo canary a stable..."
+
+
+    - |
+      echo CI_REGISTRY_IMAG_QUAY  $CI_REGISTRY_IMAG_QUAY 
+      echo "$IMAGE_STABLE"
+      echo "$IMAGE_CANARY"
+      IMAGE_NAME=$(echo $CI_REGISTRY_IMAG_QUAY | cut -d':' -f1)
+      IMAGE_TAG=$(echo $CI_REGISTRY_IMAG_QUAY | cut -d':' -f2)
+
+      helm upgrade "${CMD_RELEASE_NAME}-stable" "$HELM_REPO_URL" \
+        --set image.repository="$CI_REGISTRY_IMAG_QUAY"
+
+    - echo "✅ Promote completo. Stable actualizado"

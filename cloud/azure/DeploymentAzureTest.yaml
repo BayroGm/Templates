@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: azure-base-inspector
+  labels:
+    app: azure-base-inspector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: azure-base-inspector
+  template:
+    metadata:
+      labels:
+        app: azure-base-inspector
+    spec:
+      containers:
+      - name: azure-base-container
+        image: quay.ocp.banorte.com/base/azure
+        command: ["sleep"]
+        args: ["infinity"]
+        imagePullPolicy: Always # Asegura que siempre intente descargar la imagen, útil durante el desarrollo.
+        resources:
+          limits:
+            memory: "256Mi" # Puedes ajustar estos límites según tus necesidades
+            cpu: "200m"
+          requests:
+            memory: "128Mi"
+            cpu: "100m"

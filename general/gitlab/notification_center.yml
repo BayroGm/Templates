@@ -1,0 +1,55 @@
+notification:
+  stage: .post
+  tags:
+    - $RUNNER_DOCKER
+  script:
+    - echo "CENTRO DE  NOTIFICACIONES"
+  needs:
+    # - job: prepare
+    #   optional: true
+    # - job : audit
+    #   optional: true
+    # - job : build-image
+    #   optional: true
+    # - job : build
+    #   optional: true
+    # - job : unit-test
+    #   optional: true
+    - job : coverage
+      optional: true
+    - job : coverage-check
+      optional: true
+    # - job : search-appscan-login
+    #   optional: true
+    # - job : search-appscan-manualexplorer
+    #   optional: true
+    # - job : dast-appscan
+    #   optional: true
+    # - job : container-scanning-clair
+    #   optional: true
+    - job : sast-checkmarx-scan
+      optional: true
+    - job : sca-checkmarx-scan
+      optional: true
+    # - job : yelp-secret-detection
+    #   optional: true
+    # - job : integridad-hash
+    #   optional: true
+    # - job : check-vulnerabilities
+    #   optional: true
+    # - job : openshift:push-image
+    #   optional: true
+    # - job : openshift:deploy
+    #   optional: true
+    # - job : openshift:rollback
+    #   optional: true
+    # - job : openshift:delete
+    #   optional: true
+    # - job : push-image
+    #   optional: true
+    # - job : release
+    #   optional: true
+    # - job : prepare-deploy
+    #   optional: true
+  when: on_failure
+  allow_failure: true

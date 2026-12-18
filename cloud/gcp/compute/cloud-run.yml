@@ -1,0 +1,192 @@
+.push-image-gcp:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  #image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: push-image
+      artifacts: true
+      optional: true
+    - job: release
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: false
+      optional: true
+    - job: push-cuarentena-prod
+      artifacts: true
+      optional: true
+    - pipeline: $PARENT_PIPELINE_ID
+      job: Assembling
+  script:
+
+    - |
+      if [[ $AUT_VERSIONES != "true" ]]; then
+        if [[ $CI_COMMIT_BRANCH == "dev" ]]; then
+          TAG_VERSION_NUEVA=development
+        fi;
+
+        if [[ $CI_COMMIT_BRANCH == "qa" ]]; then
+          TAG_VERSION_PREVIA=development
+          TAG_VERSION_NUEVA=staging
+        fi;
+
+        if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+          TAG_VERSION_PREVIA=staging
+          TAG_VERSION_NUEVA=release
+        fi;
+
+        echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}"
+        IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}"
+      else
+        EXTRACTED_TAG=$(echo "$CI_REGISTRY_IMAG_QUAY" | awk -F':' '{print $2}')
+        echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${EXTRACTED_TAG}";
+        IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${EXTRACTED_TAG}"
+        # echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${VERSION_ACTUAL}";
+        # IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${VERSION_ACTUAL}"
+      fi;
+
+
+      echo "IMAGE_GCP=$IMAGE_GCP" >>build.env
+
+      podman image tag $CI_REGISTRY_IMAG_QUAY $IMAGE_GCP
+      podman images
+      podman push --tls-verify=false $IMAGE_GCP
+
+      if [[ $CI_COMMIT_BRANCH == "main" && $LATEST_IMAGE == "true" ]]; then
+        echo "Deploy versión LATEST"
+        echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+        IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+        echo "IMAGE_GCP=$IMAGE_GCP" >>build.env
+        podman image tag $CI_REGISTRY_IMAG_QUAY $IMAGE_GCP
+        podman images
+        podman push --tls-verify=false $IMAGE_GCP
+      fi;
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  artifacts:
+    reports:
+      dotenv: build.env
+  tags:
+    - $RUNNER_DOCKER
+
+
+
+
+.deploy-cr:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: push-image
+      artifacts: true
+      optional: true
+  script:
+    - echo "Despliegue de Cloud Run"
+    - gcloud config set run/region $LOCATION
+    # - |
+    #   gcloud run deploy $CI_PROJECT_NAME \
+    #   --image=$IMAGE_GCP \
+    #   --no-allow-unauthenticated \
+    #   --ingress=$TYPE_INGRESS \
+    #   --port=$GCP_CLOUD_RUN_PORT \
+    #   --service-account=$GCP_CLOUD_RUN_SA \
+    #   --concurrency=$GCP_CLOUD_RUN_CONCURRENCY_REQUEST \
+    #   --cpu=$GCP_CLOUD_RUN_CPU \
+    #   --memory=$GCP_CLOUD_RUN_MEMORY \
+    #   --min-instances=$GCP_CLOUD_RUN_MIN_INSTANCES \
+    #   --max-instances=$GCP_CLOUD_RUN_MAX_INSTANCES \
+    #   --no-cpu-throttling \
+    #   --region=$LOCATION \
+    #   --project=$PROJECT_ID
+
+    - |
+      CMD="gcloud run deploy $CI_PROJECT_NAME \
+        --image=$IMAGE_GCP \
+        --no-allow-unauthenticated \
+        --ingress=$TYPE_INGRESS \
+        --port=$GCP_CLOUD_RUN_PORT \
+        --cpu=$GCP_CLOUD_RUN_CPU \
+        --memory=$GCP_CLOUD_RUN_MEMORY \
+        --min-instances=$GCP_CLOUD_RUN_MIN_INSTANCES \
+        --max-instances=$GCP_CLOUD_RUN_MAX_INSTANCES \
+        --no-cpu-throttling \
+        --region=$LOCATION \
+        --project=$PROJECT_ID"
+
+
+    - |
+      if [[ -n "$GCP_CLOUD_RUN_SA" ]]; then
+        CMD+=" --service-account=$GCP_CLOUD_RUN_SA"
+      fi
+      if [[ -n "$GCP_CLOUD_RUN_VPC_CONNECTOR" ]]; then
+        CMD+=" --vpc-connector=$GCP_CLOUD_RUN_VPC_CONNECTOR"
+      fi
+      if [[ -n "$GCP_CLOUD_RUN_VPC_EGRESS" ]]; then
+        CMD+=" --vpc-egress=$GCP_CLOUD_RUN_VPC_EGRESS"
+      fi
+      if [[ -n "$GCP_CLOUD_RUN_CONCURRENCY_REQUEST" ]]; then
+        CMD+=" --concurrency=$GCP_CLOUD_RUN_CONCURRENCY_REQUEST"
+      fi
+      if [[ -n "$GCP_CLOUD_RUN_VARS" ]]; then
+        # echo "Concatenando variables Cloud Run"
+        # CLOUD_RUN_VARS=$(echo $GCP_CLOUD_RUN_VARS | tr "," "\n")
+        # for varscr in $CLOUD_RUN_VARS; do
+        #     echo "\n GCP_CLOUD_RUN_VAR: $varscr"
+        # done
+        CMD+=" --set-env-vars=$GCP_CLOUD_RUN_VARS"
+      fi
+    - |
+      if [[ -n "$GCP_CLOUD_RUN_ENV_VARS_FILE" ]]; then
+
+        if [[ "$CI_COMMIT_BRANCH" == "golden-image-refresh" ]]; then
+          echo "Golde-image-refresh"
+          VALUES_DIR="${name}"
+        else
+          echo "Proceso normal"
+          VALUES_DIR="${CI_COMMIT_BRANCH}"
+        fi
+
+        echo "Resultado del values $VALUES_DIR"
+
+        curl -o $GCP_CLOUD_RUN_ENV_VARS_FILE -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$VALUES_DIR-$GCP_CLOUD_RUN_ENV_VARS_DIR%2F$GCP_CLOUD_RUN_ENV_VARS_FILE/raw?ref=main"
+        ls -lstrah 
+        echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-pipeline "
+        cat ${GCP_CLOUD_RUN_ENV_VARS_FILE}
+        echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+        CMD+=" --env-vars-file=$GCP_CLOUD_RUN_ENV_VARS_FILE"
+      fi      
+    - echo "CMD = $CMD"
+    - eval $CMD
+
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+
+.delete-cr-service:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  script:
+    - echo "Se elimina servicio $CI_PROJECT_NAME"
+    - gcloud run services delete $CI_PROJECT_NAME --region $LOCATION --platform managed --quiet 2> /dev/null || echo "No se pudo eliminar el despliegue"
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER

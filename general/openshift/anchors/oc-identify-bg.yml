@@ -1,0 +1,125 @@
+.oc-identify-bg: 
+  script: |
+
+
+    if [[ ! -z ${HELM_RELEASE_NAME} ]]; then
+      echo "CMD_RELEASE_NAME =  $HELM_RELEASE_NAME"
+      CMD_RELEASE_NAME=$HELM_RELEASE_NAME
+    else
+      echo "CMD_RELEASE_NAME =  $CI_DEPLOY_NAME"
+      CMD_RELEASE_NAME=$CI_DEPLOY_NAME
+    fi;
+
+    # Identificacion de imagenes de cada despliegue
+    IMAGE_BLUE=$(oc get deployment "$CMD_RELEASE_NAME-blue" -o yaml | grep "image:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe imagen BLUE" ;
+    if [[ -z ${IMAGE_BLUE} ]]; then
+      echo -e "Imagen BLUE no encontrada, se utiliza CI_REGISTRY_IMAG_QUAY";
+      IMAGE_BLUE=$CI_REGISTRY_IMAG_QUAY
+    fi;
+    IMAGE_GREEN=$(oc get deployment "$CMD_RELEASE_NAME-green" -o yaml | grep "image:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe imagen GREEN" ;
+    if [[ -z ${IMAGE_GREEN} ]]; then
+      echo -e "Imagen GREEN no encontrada, se utiliza CI_REGISTRY_IMAG_QUAY";
+      IMAGE_GREEN=$CI_REGISTRY_IMAG_QUAY
+    fi;
+
+    # Verificar que existan ambos despliegues (Blue y Green)
+    if [[ $RESOURCE_STRATEGY == "route" ]]; then
+      echo "IDENTIFICACION mediante ROUTE"
+
+      ROUTE_BLUE=$(oc get route "$CMD_RELEASE_NAME-blue" -o yaml | grep "    name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe la ruta BLUE" ;
+      ROUTE_GREEN=$(oc get route "$CMD_RELEASE_NAME-green" -o yaml | grep "    name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe la ruta GREEN" ;
+
+      WEIGHT_BLUE=$(oc get route "$CMD_RELEASE_NAME-vanity" -o yaml | grep -A 3 'to:' | grep 'weight:' | awk '{print $2}') 2> /dev/null || echo -e "No existe vanity/WEIGHT BLUE" ;
+      WEIGHT_GREEN=$(oc get route "$CMD_RELEASE_NAME-vanity" -o yaml | grep -A 3 'alternateBackends:' | grep 'weight:' | awk '{print $2}') 2> /dev/null || echo -e "No existe vanity/WEIGHT GREEN" ;
+
+      if [[ ! -z ${ROUTE_BLUE} || ! -z ${ROUTE_GREEN}  ]]; then
+        echo -e "Rutas encontradas BLUE: ${ROUTE_BLUE} GREEN : ${ROUTE_GREEN}";
+        if [[ ${WEIGHT_BLUE} -gt ${WEIGHT_GREEN} ]]; then
+          echo -e "Despliegue activo BLUE";
+          DEPLOY_ACTUAL="green";
+          DEPLOY_PREV="blue";
+        else
+          echo -e "Despliegue activo GREEN";
+          DEPLOY_ACTUAL="blue";
+          DEPLOY_PREV="green";
+        fi;
+
+      else
+        echo -e "No existe ningún despliegue blue/green";
+        echo -e "Se procede a crear el primer despliegue BLUE y GREEN";
+        DEPLOY_ACTUAL="blue";
+        DEPLOY_PREV="blue";
+
+        # No se modifica la variable CI_DEPLOY_NAME debido a que se desplegaran ambas versiones blue/green simultaneamente
+      fi;
+
+    elif [[ $RESOURCE_STRATEGY == "service" ]]; then
+      echo "IDENTIFICACION mediante SERVICE"
+
+      SERVICE_BLUE=$(oc get svc "$CMD_RELEASE_NAME-blue" -o yaml | grep "  name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe el servicio BLUE" ;
+      SERVICE_GREEN=$(oc get svc "$CMD_RELEASE_NAME-green" -o yaml | grep "  name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe el servicio GREEN" ;
+
+      SELECTOR=$(oc get svc "$CMD_RELEASE_NAME-vanity" -o yaml | grep -A 3 'selector:' | grep 'app:' | awk '{print $2}') 2> /dev/null || echo -e "No existe SERVICIO VANITY" ;
+      
+      if [[ ! -z ${SERVICE_BLUE} || ! -z ${SERVICE_GREEN}  ]]; then
+        echo -e "Servicios encontrados BLUE: ${SERVICE_BLUE} GREEN : ${SERVICE_GREEN}";
+        if [[ ${SELECTOR} =~ blue ]]; then
+          echo -e "Despliegue activo BLUE";
+          DEPLOY_ACTUAL="green";
+          DEPLOY_PREV="blue";
+        elif [[ ${SELECTOR} =~ green ]]; then
+          echo -e "Despliegue activo GREEN";
+          DEPLOY_ACTUAL="blue";
+          DEPLOY_PREV="green";
+        else
+          echo -e "Selector incorrecto ${SELECTOR}";
+          # exit 1
+
+          # Si ocurre error en ROllback borra el despliegue vanity y luego ya no se recupera...
+          echo -e "Se procede a crear el primer despliegue BLUE y GREEN";
+          DEPLOY_ACTUAL="blue";
+          DEPLOY_PREV="blue";
+        fi;
+
+      else
+        echo -e "No existe ningún despliegue blue/green";
+        echo -e "Se procede a crear el primer despliegue BLUE y GREEN";
+        DEPLOY_ACTUAL="blue";
+        DEPLOY_PREV="blue";
+
+        # No se modifica la variable CI_DEPLOY_NAME debido a que se desplegaran ambas versiones blue/green simultaneamente
+      fi;
+
+    else
+      echo "IDENTIFICACION mediante  RECURSO NO IDENTIFICADO ($RESOURCE_STRATEGY)"
+      exit 1
+    fi;
+
+
+    if [[ $CI_ONLY_DEPLOY == "true" ]]; then
+      echo "REDESPLIEGUE DE LA MISMA VERSIÓN"; 
+      echo "SE REDESPLIEGA SOBRE LA MISMA VERSIÓN ACTIVA DEL BLUE-GREEN"; 
+      TEMP=$DEPLOY_ACTUAL;
+      DEPLOY_ACTUAL=$DEPLOY_PREV;
+      DEPLOY_PREV=$TEMP;
+    fi;
+
+
+
+
+    echo "DEPLOY_ACTUAL=$DEPLOY_ACTUAL"
+    echo "DEPLOY_PREV=$DEPLOY_PREV" 
+    echo "IMAGE_BLUE=$IMAGE_BLUE"
+    echo "IMAGE_GREEN=$IMAGE_GREEN" 
+    echo "DEPLOY_ACTUAL=$DEPLOY_ACTUAL" > build.env
+    echo "DEPLOY_PREV=$DEPLOY_PREV" >> build.env
+    echo "IMAGE_BLUE=$IMAGE_BLUE" >> build.env
+    echo "IMAGE_GREEN=$IMAGE_GREEN" >> build.env
+    echo "CMD_RELEASE_NAME=$CMD_RELEASE_NAME" >> build.env
+
+    # INITIAL_ROUTE=$(oc get route "$OPENSHIFT_ROUTE" -o yaml | grep "    name:" | awk -F " " '{print $2}')
+    # echo "$INITIAL_ROUTE"
+    # echo "INITIAL_ROUTE=$INITIAL_ROUTE" > build.env
+    # export INITIAL_ROUTE
+
+  

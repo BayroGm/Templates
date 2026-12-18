@@ -1,0 +1,25 @@
+.oc-get-route:
+  script: |
+
+    if [[ -n $NO_EXPOSE_ROUTE  ]]; then
+      echo "Route expose";
+    else
+      echo -e "\e[0Ksection_start:`date +%s`:route_openshift[collapsed=true]\r\e[0KROUTES";
+    
+      oc get route
+    
+      OC_DEPLOY=${OC_DEPLOY_NAME}
+      ROUTE_NAME=$(oc get route $OC_DEPLOY -o jsonpath='{.spec.host}');
+      ROUTE_TLS=$(oc get route $OC_DEPLOY -o jsonpath='{.spec.tls}');
+      if [ ! "$ROUTE_TLS" ]; then ROUTE_DEPLOY="http://$ROUTE_NAME"; else ROUTE_DEPLOY="https://$ROUTE_NAME"; fi;
+      
+      # Crear variable
+      # curl --request POST --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/variables" --form "value=${ROUTE_DEPLOY}"   --form "key=APPSCAN_URL"  -k 2> /dev/null || echo "Variable configurada"; 
+      # # Actualizar variable
+      # curl --request PUT --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/variables/APPSCAN_URL" --form "value=${ROUTE_DEPLOY}"  -k; 
+      
+      echo -e "\e[0Ksection_end:`date +%s`:route_openshift\r\e[0K"; 
+    
+      echo -e " ${WARNING} ($OC_DEPLOY) ${TXT_CLEAR} ${BOLD} $ROUTE_DEPLOY ${TXT_CLEAR} "; 
+
+    fi;

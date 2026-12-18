@@ -1,0 +1,26 @@
+sanity-api:
+  stage: deploy
+  needs:
+    - job: prepare
+
+  image:
+    name: quay.ocp.banorte.com/golden/python-312:latest
+
+  script:
+    - echo "entro api"
+    - echo "CI_PROJECT_NAME=$CI_PROJECT_NAME"
+    - echo "CI_PROJECT_NAME_ORIGINAL=$CI_PROJECT_NAME_ORIGINAL"
+
+    # Descargar sanity_api.py (YA FUNCIONA ✅)
+    - curl -o sanity_api.py -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsanity_api.py/raw?ref=main"
+    - chmod +x sanity_api.py
+    - head -n 3 sanity_api.py
+
+    # ✅ FIX SSL (MISMO QUE OTROS JOBS)
+    - git config --global http.sslVerify false
+
+    # Clonar repo de endpoints
+    - git clone https://access-token:${ACCESS_TOKEN}@${DOMINIO_BAN}/desarrollo/desarrollo-y-pruebas/desarrollo-de-sistemas/ap1023-portal-devsecops/sanity-api-endpoints.git
+
+    # Ejecutar sanity
+    - python3 sanity_api.py "$CI_PROJECT_NAME_ORIGINAL" "sanity-api-endpoints"

@@ -1,0 +1,338 @@
+# Login General
+.az-login:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/azure:latest
+  variables:
+    GIT_STRATEGY: clone
+    # Reemplaza con el nombre de tu Logic App (si aplica)
+    AZURE_CLIENT_ID: ""
+    # Configura como variable de entorno protegida
+    AZURE_CLIENT_SECRET: ""
+    # Configura como variable de entorno protegida
+    AZURE_TENANT_ID: ""
+  tags:
+    - $RUNNER_DOCKER 
+  allow_failure: true
+  interruptible: true
+  before_script: 
+    - echo "Logging in to Azure devsecops/templates-ci/cloud/azure/azure-anchors.yml ..."
+    - |          
+        if [[ ! -z ${CYBERARK_URL_SA} ]]; then
+          echo "Descargando credenciales..."
+          curl -k -o service-account.json "$CYBERARK_URL_SA"
+          echo "Extrayendo datos del JSON correcto..."
+          export AZURE_CLIENT_ID=$(jq -r '.ApplicationID' service-account.json)
+          export AZURE_CLIENT_SECRET=$(jq -r '.Content' service-account.json)
+          export AZURE_TENANT_ID=$(jq -r '.ActiveDirectoryID' service-account.json)
+          echo "Login en Azure..."
+        else
+          echo "Las credenciales serán obtenidas de variables de entorno gitlab AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET"
+        fi;    
+
+    - |
+      echo "===== DEBUG ====="
+      echo "BRANCH=$CI_COMMIT_REF_NAME"
+      echo "RUNNER=$CI_RUNNER_DESCRIPTION"
+      echo "PATH=$PATH"
+
+      which az || true
+      ls -l $(which az) || true
+
+      az --version || true
+
+      echo "===== END DEBUG ====="
+    - echo "AZURE_CLIENT_ID $AZURE_CLIENT_ID , AZURE_CLIENT_SECRET $AZURE_CLIENT_SECRET , AZURE_TENANT_ID $AZURE_TENANT_ID"
+    - az login --service-principal -u "$AZURE_CLIENT_ID" -p "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+    - az account set --subscription "$(az account list --query "[?isDefault].id" -o tsv)"
+    
+    - echo "Mostrar los permisos del client_id"
+    - SP_OBJECT_ID=$(az ad sp show   --id "$AZURE_CLIENT_ID" --query id -o tsv)   
+    - SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+    - az role assignment list --assignee "$SP_OBJECT_ID" --scope "/subscriptions/$SUBSCRIPTION_ID" --query "[].{Rol:roleDefinitionName, Scope:scope}"  -o table
+
+
+
+# ==============================================================================
+# Etapa de Deploy WebApp
+# ==============================================================================
+.deploy_webapp:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/azure:latest
+  interruptible: true
+
+  script:
+    - echo "📦 Preparando Archivos"  
+    # - !reference [.prepare_appsettings, script]
+    - echo "🧠 Fuente"
+    - echo "Branch $CI_COMMIT_REF_NAME"
+    - echo "Cluster $CLUSTER_NAME"
+
+    - echo "📦 Empezando"
+    - ls -ltrah
+    - zip -r app.zip . -x "node_modules/*" ".git/*"
+
+    - echo "az webapp deployment source config-zip --resource-group $AZURE_RESOURCE_GROUP --name $AZURE_WEBAPP_NAME --src app.zip"
+    - az webapp config appsettings set --resource-group $AZURE_RESOURCE_GROUP --name $AZURE_WEBAPP_NAME --settings SCM_DO_BUILD_DURING_DEPLOYMENT=true
+    #- az webapp deployment source config-zip --resource-group $AZURE_RESOURCE_GROUP --name $AZURE_WEBAPP_NAME --src app.zip
+    - az webapp deploy --resource-group $AZURE_RESOURCE_GROUP  --name $AZURE_WEBAPP_NAME --src-path app.zip
+
+    # - az webapp config appsettings set --resource-group $AZURE_RESOURCE_GROUP --name $AZURE_WEBAPP_NAME --settings SCM_DO_BUILD_DURING_DEPLOYMENT=true
+
+    # - az webapp deploy --resource-group $AZURE_RESOURCE_GROUP --name $AZURE_WEBAPP_NAME --src-path app.zip
+
+
+  artifacts:
+    paths:
+      - app.zip      
+    expire_in: 8 hour
+
+# ==============================================================================
+# Etapa de Deploy LogicApp
+# ==============================================================================
+.deploy_logic_app_standard:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/azure:latest
+  interruptible: true
+  script:
+    - ZIP_FILE_NAME="$LOGIC_APP_NAME-$CI_COMMIT_SHORT_SHA.zip"
+
+    - zip -r ../$ZIP_FILE_NAME . -x ".git/*" ".vscode/*" "local.settings.json" "*.env" "*.yml" "*.html"
+    - echo "Archivo ZIP creado:$ZIP_FILE_NAME"
+
+    - echo "Verificando si el grupo de recursos existe..."
+    - if [ $(az group exists --name $AZURE_RESOURCE_GROUP) = false ]; then
+    -   echo "Se necesita crear el resource group"
+    - else
+    -   echo "Grupo de recursos $AZURE_RESOURCE_GROUP ya existe."
+    - fi
+
+    - echo "Verificando si la Logic App Standard '$LOGIC_APP_NAME' existe..."
+    - if ! az logicapp show --name $LOGIC_APP_NAME --resource-group $AZURE_RESOURCE_GROUP &>/dev/null; then
+    -   echo "Logic App Standard '$LOGIC_APP_NAME' no encontrada. Creándola..."
+    # Comando para crear la Logic App Standard
+    # Necesitarás una cuenta de almacenamiento y un plan de App Service para la Logic App Standard
+    -   echo "az logicapp create --name $LOGIC_APP_NAME --resource-group $AZURE_RESOURCE_GROUP --subscription $AZURE_SUBSCRIPTION_ID --location $AZURE_LOCATION --sku WS1 --runtime-version 1.0 --os-type Linux --plan $LOGIC_APP_NAME-plan --storage-account $LOGIC_APP_NAME-st" 
+    - else
+    -   echo "Logic App Standard '$LOGIC_APP_NAME' ya existe. Saltando la creación."
+    - fi
+
+    - echo "Desplegando contenido de Logic App Standard desde $ZIP_FILE_NAME..."
+    # Comando para desplegar el contenido de la Logic App (como si fuera un WebApp)
+    - cp ../$ZIP_FILE_NAME . 
+    - ls -lstrah
+    - echo " az logicapp deployment source config-zip --resource-group $AZURE_RESOURCE_GROUP --name $LOGIC_APP_NAME --src $ZIP_FILE_NAME"
+    - az logicapp deployment source config-zip --resource-group $AZURE_RESOURCE_GROUP --name $LOGIC_APP_NAME --src $ZIP_FILE_NAME 
+    
+    - echo "Despliegue de Logic App Standard completado."
+
+    - APP_SETTINGS_FILE="local.settings.json"
+    - echo "Aplicando Application Settings..."
+    - cat local.settings.json;
+    - echo "az logicapp config appsettings set --name $LOGIC_APP_NAME --resource-group $AZURE_RESOURCE_GROUP --settings @local.settings.json "
+    - az logicapp config appsettings set --name $LOGIC_APP_NAME --resource-group $AZURE_RESOURCE_GROUP --settings "@local.settings.json" 
+    
+  tags:
+    - $RUNNER_DOCKER
+
+# ==============================================================================
+# Etapa de Deploy FunctionApp
+# ==============================================================================
+.az-publish-function:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/azure:latest
+  variables:
+    AZURE_RESOURCE_GROUP: "EU2-BNT-GD-DEV-RSG-APPS"
+  tags:
+    - $RUNNER_DOCKER 
+  allow_failure: true
+  interruptible: true  
+  script:
+    - ls -lstrah
+    - echo "az account set --subscription $AZURE_SUB_NAME"
+    - az account set --subscription "$AZURE_SUB_NAME"
+    - echo "Updating Azure Function App... $AZURE_FUNCTIONAPP_NAME"
+    - cat "$LOCAL_SETTINGS_JSON" >  local.settings.json
+
+    - func azure functionapp publish "$AZURE_FUNCTIONAPP_NAME" --build remote --node --publish-local-settings -y --debug
+    - ls -lstrah
+    - echo "Despliegue completado exitosamente."
+
+# ==============================================================================
+# Etapa de Deplou Temporal- FA.Generales Problema con TypeScript
+# ==============================================================================
+.az-fa-generales:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/azure:ts
+  variables:
+    AZURE_RESOURCE_GROUP: "EU2-BNT-GD-DEV-RSG-APPS"
+    GIT_STRATEGY: clone
+  tags:
+    - $RUNNER_DOCKER 
+  allow_failure: true
+  script:
+    - export PATH="$PATH:/root/.npm-global/bin"
+    - npm config set prefix '~/.npm-global'
+
+    - ls -trah
+
+    - cat package.json
+
+    - npm install
+    - npm ci
+    - npm run build
+    - npm prune --production
+
+    - npm install -g azure-functions-core-tools@4 --unsafe-perm true
+    - cat "$LOCAL_SETTINGS_JSON" >  local.settings.json
+    - cat local.settings.json
+
+    - echo $CONTAINER_APP_NAME
+    - if [[ $AZURE_NO_DEPLOY == "true" ]]; then
+    -  echo "Salida exitosa sin despliegue";
+    -  exit 0;
+    - fi;
+   
+    - func azure functionapp publish $AZURE_FUNCTIONAPP_NAME --typescript --publish-local-settings -y --debug
+
+  artifacts:
+    paths:
+      - dist/
+      - node_modules/
+      - host.json
+      - local.settings.json
+      - package.json
+      - modificarJsonDoc/
+      - obtenerJsonDoc/
+      - validarEjecucionOperacion/
+      - verificarTier/
+    expire_in: 1 hour
+
+# ==============================================================================
+# Etapa de Deploy ContainerApp 
+# ==============================================================================
+.deploy-az:
+  stage: deploy
+  image:
+    name: quay.ocp.banorte.com/base/az:latest
+    pull_policy: always
+  variables:
+    # Preprod
+    AZURE_RESOURCE_GROUP: "eu2-bnt-gd-preprod-rsg-apps"
+    AZURE_CONTAINER_REGISTRY_NAME: "EU2BNTGDPREPRODCR"
+    CONTAINER_APP_NAME: "eu2bntgdpreprodca2"
+    ENV_VARS_TO_ADD: "ENV_VAR_1=valor1 ENV_VAR_2=valor2 ENV_VAR_3=valor3"
+    AZURE_REPOSITORY: webapige
+
+    INIT_REPLICAS: 0
+    MAX_REPLICAS: 10
+    MIN_REPLICAS: 10
+
+    AZURE_SUB_NAME: "Gestor_Documental_PreProd" # Mover a Variables CI/CD si es un secreto
+  tags:
+    - $RUNNER_DOCKER 
+  allow_failure: true
+  interruptible: true
+  before_script: 
+    - az version
+    - echo "Logging in to Azure..."
+    - az login --service-principal -u "$AZURE_CLIENT_ID" -p "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"      
+    - echo "az account set --subscription $AZURE_SUB_NAME"
+    - az account set --subscription "$AZURE_SUB_NAME"
+    - echo "Azure login successful."
+  script: 
+    # Obtener el tag de la imagen
+    - az version
+    - echo "Logging in to Azure..."
+
+    - az login --service-principal -u "$AZURE_CLIENT_ID" -p "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+    - echo "az account set --subscription $AZURE_SUB_NAME"
+    - az account set --subscription "$AZURE_SUB_NAME"
+    - echo "Azure login successful."
+
+    - echo $CONTAINER_APP_NAME
+    - if [[ $AZURE_NO_DEPLOY == "true" ]]; then
+    -  echo "Salida exitosa sin despliegue";
+    -  exit 0;
+    - fi;
+
+    - ACR_TOKEN=$(az acr login -n "$AZURE_CONTAINER_REGISTRY_NAME" --expose-token --query accessToken --output tsv)
+    - ACR_SERVER=$(az acr show --name "$AZURE_CONTAINER_REGISTRY_NAME" --query loginServer --output tsv)
+
+    - echo "ACR Login Server obtenido:$ACR_SERVER"
+    - echo "ACR Token obtenido (parcial):${ACR_TOKEN:0:10}..." # Imprime los primeros 10 caracteres
+    - echo "ACR_SERVER=$ACR_SERVER" >> build.env
+    - echo "ACR_TOKEN=$ACR_TOKEN" >> build.env
+    
+
+    - podman login --tls-verify=false ${ACR_SERVER} --username 00000000-0000-0000-0000-000000000000 --password-stdin <<< "$ACR_TOKEN";
+    
+
+    - echo ".env Sin procesar"
+    - cat .env
+    - envsubst < .env.template > .env  
+
+    - echo ".env Procesado por variables de ambiente"
+    - cat .env
+
+    - cp appsettings.$ASPNETCORE_ENVIRONMENT.json  appsettings.json
+    - echo "appsettings.json remplazado con la variable ASPNETCORE_ENVIRONMENT  $ASPNETCORE_ENVIRONMENT "
+    - cat appsettings.json
+
+    - find . -maxdepth 1 -name "appsettings*.json" ! -name "appsettings.json" -delete
+
+    - export VERSION_TAG=$(date +%Y%m%d%H%M%S)
+    - echo "Tag de imagen:$VERSION_TAG"
+
+    #- podman-compose -f docker-compose.yml up
+    - podman image build --pull --file "Dockerfile" --tag "webapige:latest" --label "com.microsoft.created-by=visual-studio-code" --platform "linux/amd64" --format docker .
+    - podman images
+
+    - podman tag   webapige:latest  $ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG
+    - podman push  $ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG
+    - echo "VERSION_TAG=$VERSION_TAG" >> build.env
+
+    - az config set extension.use_dynamic_install=yes_without_prompt
+   
+    #Establecer el modo de revisión en single
+    - az containerapp revision set-mode --name "$CONTAINER_APP_NAME" --resource-group "$AZURE_RESOURCE_GROUP" --mode single    
+    - |
+
+      echo "Verificando nombre actual del contenedor..."
+
+      CURRENT_CONTAINER=$(az containerapp show \
+        --name "$CONTAINER_APP_NAME" \
+        --resource-group "$AZURE_RESOURCE_GROUP" \
+        --query "properties.template.containers[0].name" \
+        -o tsv)
+
+      echo "Contenedor actual: $CURRENT_CONTAINER"
+      echo "Contenedor esperado: webapige"
+
+      if [ "$CURRENT_CONTAINER" != "webapige" ]; then
+        echo "Normalizando nombre del contenedor..."
+
+        az containerapp update \
+          --name "$CONTAINER_APP_NAME" \
+          --resource-group "$AZURE_RESOURCE_GROUP" \
+          --container-name "$CURRENT_CONTAINER" \
+          --image "$ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG" \
+          --set-env-vars $ENV_VARS_TO_ADD
+
+      else
+        echo "Actualizando contenedor webapige..."
+
+        az containerapp update \
+          --name "$CONTAINER_APP_NAME" \
+          --resource-group "$AZURE_RESOURCE_GROUP" \
+          --container-name "webapige" \
+          --image "$ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG" \
+          --set-env-vars $ENV_VARS_TO_ADD
+      fi
+    
+    # Obtener definición actual "webapige"
+    - az containerapp show --name "$CONTAINER_APP_NAME" --resource-group "$AZURE_RESOURCE_GROUP" --query "properties.template.containers" > containers.json
+
+  artifacts:
+      paths:
+        - ./node_modules
+        

@@ -1,0 +1,10 @@
+kind: ResourceQuota
+apiVersion: v1
+metadata:
+  name: quota-default-namespace
+spec:
+  hard:
+    limits.cpu: '4'
+    limits.memory: 4Gi
+    requests.cpu: '2'
+    requests.memory: 2Gi

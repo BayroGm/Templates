@@ -1,0 +1,24 @@
+.ibm-get-ingress:
+  script:
+    - |
+      if [[ -z "${CMD_RELEASE_NAME:-}" && -f build.env ]]; then
+          set -a
+          if source build.env; then
+            echo "INFO: build.env cargado correctamente"
+          else
+            echo "ERROR: No fue posible cargar build.env"
+            exit 0
+          fi
+        set +a
+      fi
+      if [[ -n "$CMD_RELEASE_NAME" ]]; then
+          if kubectl get ingress | grep -F -- "$CMD_RELEASE_NAME"; then
+            echo "INFO: Ingress encontrado"
+          else
+            echo "WARN: No se encontró ingress o falló la consulta"
+          fi
+          exit 0
+      else
+          echo "ERROR: CMD_RELEASE_NAME no está definida o está vacía"
+          exit 0
+      fi

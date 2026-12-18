@@ -1,0 +1,46 @@
+{
+  "description": "Configuración de plataformas soportadas para CD",
+  "platforms": {
+    "ocp": {
+      "name": "ocp",
+      "display_name": "OpenShift Container Platform",
+      "login_anchor": ".oc-login",
+      "post_deploy_anchor": ".oc-get-route",
+      "runner_tag": "$RUNNER_DEPLOY",
+      "anchors": [
+        "/general/openshift/login.yml",
+        "/general/openshift/anchors/oc-identify-bg.yml",
+        "/general/openshift/anchors/oc-get-route-din.yml"
+      ]
+    },
+    "gcp": {
+      "name": "gcp",
+      "display_name": "Google Cloud Platform",
+      "login_anchor": ".gcp-login",
+      "runner_tag": "$RUNNER_DOCKER",
+      "anchors": [
+        "/cloud/gcp/gcp-login.yml"
+      ]
+    },
+    "ibm": {
+      "name": "ibm",
+      "display_name": "IBM Cloud",
+      "login_anchor": ".ibm-login",
+      "post_deploy_anchor": ".ibm-get-ingress",
+      "runner_tag": "$RUNNER_IBM",
+      "anchors": [
+        "/cloud/ibm/ibm-login.yml",
+        "/cloud/ibm/ibm-get-ingress.yml"
+      ]
+    },
+    "azure": {
+      "name": "azure",
+      "display_name": "Microsoft Azure",
+      "login_anchor": ".az-login",
+      "runner_tag": "$RUNNER_DOCKER",
+      "anchors": [
+        "/cloud/azure/azure-login.yml"
+      ]
+    }
+  }
+}

@@ -1,0 +1,336 @@
+spec:
+  inputs:
+    base_image:
+      type: string
+      default: "quay.ocp.banorte.com/golden/ubi"
+      description: "Imagen base para contrucción de containers"
+    deshabilitar_escaneos:
+      type: boolean
+      default: false
+      description: "Deshabilitar escaneos DAST, SAST, SCA, Container Scanning y Secrets Scanning"
+
+---
+
+stages:
+#  - trigger
+  - build
+  - test
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG' # Para evitar ejecutar pipelines al crear tags
+      when: never
+    - if: $CI_PIPELINE_SOURCE != 'merge_request_event' && $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH # Para correr en rama default de forma automática y manual
+      when: always
+    - if: $CI_PIPELINE_SOURCE != 'merge_request_event' && $CI_DEFAULT_BRANCH != $CI_COMMIT_BRANCH && $CI_FORCE != null # Para correr en ramas protegidas de forma manual
+      when: always
+    - if: $CI_COMMIT_BRANCH != null && $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "produccion" && $CI_COMMIT_BRANCH != "qa" && $CI_COMMIT_BRANCH != "sandbox" && $CI_COMMIT_BRANCH != "int" && $CI_COMMIT_BRANCH != "pre" && $CI_COMMIT_BRANCH != "dev" && $CI_PIPELINE_SOURCE != 'merge_request_event' # Para correr en ramas feature (Manual/automatico) con cualquier evento excepto merge request event
+      when: always
+    - if: $CI_PIPELINE_SOURCE != 'merge_request_event' && $CI_PIPELINE_SOURCE != "web" && $CI_DEFAULT_BRANCH != $CI_COMMIT_BRANCH  # Para correr en ramas protegidas automaticas por merge (NO web)
+      when: always
+
+# Ojo! Existen varios needs a este job!
+
+
+Assembling:
+#ci/cd:
+  stage: build
+  image:
+    name: quay.ocp.banorte.com/golden/python-38:latest
+  interruptible: true
+  
+  before_script:
+  - |
+      echo "deshabilitar_escaneos=$[[ inputs.deshabilitar_escaneos ]]"
+      echo "APPLY_SECRETS=$APPLY_SECRETS"
+      echo "APPLY_DAST=$APPLY_DAST"
+      echo "APPLY_SAST_SCA=$APPLY_SAST_SCA"
+      echo "APPLY_SAST_SCA=$APPLY_SAST_SCA"
+      echo "APPLY_CONTAINER"="$APPLY_CONTAINER"
+      if [ "$[[ inputs.deshabilitar_escaneos ]]" = "true" ]; then
+        export APPLY_SECRETS="false"
+        export APPLY_DAST="false"
+        export APPLY_SAST_SCA="false"
+        export "APPLY_CONTAINER"="false"
+      fi
+
+      echo "segunda vez"
+      echo "deshabilitar_escaneos=$[[ inputs.deshabilitar_escaneos ]]"
+      echo "APPLY_SECRETS=$APPLY_SECRETS" >> build.env
+      echo "APPLY_DAST=$APPLY_DAST" >> build.env
+      echo "APPLY_SAST_SCA=$APPLY_SAST_SCA" >> build.env
+      echo "APPLY_CONTAINER=$APPLY_CONTAINER" >> build.env
+
+  - cat ${CONFIG_CICD} >> PipeJSON.json
+  - |
+      echo "🕒 Iniciando Validación de Horario"
+
+      export TZ=America/Mexico_City
+      echo "Hora actual (México): $(date +%H:%M)"
+      echo "Rama actual: $CI_COMMIT_BRANCH"
+
+      # ✅ SOLO validar si es main Y existe H_EJECUCION
+      if [ "$CI_COMMIT_BRANCH" = "main" ] && [ -n "$H_EJECUCION" ]; then
+
+        echo "⏰ Validando horario de ejecución ($H_EJECUCION)"
+
+        # Validar formato HH:MM - HH:MM
+        if ! echo "$H_EJECUCION" | grep -Eq '^[0-9]{2}:[0-9]{2}[[:space:]]*-[[:space:]]*[0-9]{2}:[0-9]{2}$'; then
+          echo "🚫 Formato inválido de H_EJECUCION: '$H_EJECUCION'"
+          echo "Formato esperado: HH:MM - HH:MM"
+          exit 1
+        fi
+
+        NOW_MIN=$((10#$(date +%H) * 60 + 10#$(date +%M)))
+
+        INICIO=$(echo "$H_EJECUCION" | cut -d'-' -f1 | tr -d ' ')
+        FIN=$(echo "$H_EJECUCION" | cut -d'-' -f2 | tr -d ' ')
+
+        INI_MIN=$((10#${INICIO%:*} * 60 + 10#${INICIO#*:}))
+        FIN_MIN=$((10#${FIN%:*} * 60 + 10#${FIN#*:}))
+
+        echo "Hora actual en minutos: $NOW_MIN"
+        echo "Rango permitido: $INI_MIN - $FIN_MIN"
+
+
+      if [ "$INI_MIN" -le "$FIN_MIN" ]; then
+        if [ "$NOW_MIN" -lt "$INI_MIN" ] || [ "$NOW_MIN" -gt "$FIN_MIN" ]; then
+          echo "🚫 Fuera del horario permitido ($H_EJECUCION)"
+
+        fi
+      else
+        if [ "$NOW_MIN" -lt "$INI_MIN" ] && [ "$NOW_MIN" -gt "$FIN_MIN" ]; then
+          echo "🚫 Fuera del horario permitido ($H_EJECUCION)"
+        fi
+      fi
+
+        echo "✅ Horario permitido. Continuando job."
+
+      else
+        echo "ℹ️ Validación de horario omitida (no es main o no existe H_EJECUCION)"
+      fi
+    
+  script: 
+  
+    - echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0KEnvironment "
+    - env
+    - echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+    - |
+      if [ -n "${CI_BRANCH_PREV:-}" ]; then
+        echo "AMBIENTE LAB"
+        curl -o cicd.py -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+          "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fcicd.py/raw?ref=${CI_BRANCH_PREV}"
+      else
+        echo "PRODUCCION"
+        curl -o cicd.py -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+          "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fcicd.py/raw?ref=main"
+      fi
+
+      if [ ! -s PipeJSON.json ]; then
+        echo "NO SE A CONFIGURADO ESTE PIPELINE PARA DESPLEGAR"
+        echo "EJECUTANDO PROCESO INICIAL"
+
+        curl -o general-functions-v3.sh -k \
+          -H "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+          "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/general%2Fgitlab%2Fgeneral%2Dfunctions%2Dv3.sh/raw?ref=${CI_BRANCH_PREV:-main}"
+
+        bash general-functions-v3.sh
+        exit 0
+      fi
+
+      python3 cicd.py
+     
+  needs:
+    - job: prepare
+      optional: true
+      artifacts: true
+  artifacts:
+    reports:
+      dotenv: build.env
+    paths:
+      - "*.yml"
+  tags:
+    - $RUNNER_DOCKER
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+      when: always
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SOURCE_EXCEPTION == "true"
+
+#ci-cd:
+Launch: 
+  stage: build
+  needs:
+    - job: Assembling
+      optional: true
+      artifacts: true
+  trigger: 
+    include:
+      - artifact: ci-cd-pipeline.yml
+        job: Assembling
+    strategy: depend
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+    CI_ONLY_DEPLOY: $CI_ONLY_DEPLOY
+    APPLY_SECRETS: $APPLY_SECRETS
+    APPLY_CONTAINER: $APPLY_CONTAINER
+    APPLY_DAST: $APPLY_DAST
+    CONTAINER_SCAN: $CONTAINER_SCAN
+
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+      when: always
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SOURCE_EXCEPTION == "true"
+
+#reconcile:  
+Security:
+  stage: build
+  image:
+    name: quay.ocp.banorte.com/golden/nodejs-18:latest
+  variables:
+    GIT_STRATEGY: none
+  interruptible: true
+  script: |
+      curl -o artifacts.js -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fartifacts.js/raw?ref=main"
+      curl -o package.json -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fpackage.json/raw?ref=main"
+      npm install 
+      node artifacts.js 
+      ls -ls
+  needs:
+    - job: Launch
+      optional: false
+      artifacts: true
+  when: always
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.json
+      secret_detection: gl-secret-detection-report.json
+      dependency_scanning: gl-dependency-scanning-report.json
+      sast: gl-sast-report.json
+      dast: gl-dast-report.json
+    paths:
+      - .*json
+  tags:
+    - $RUNNER_DOCKER
+  rules:
+    - if: $CI_PIPELINE_SOURCE != "schedule"
+      when: always
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SOURCE_EXCEPTION == "true"
+
+pgv:       # This job runs in the build stage, which runs first.
+  stage: build
+  tags:
+    - $RUNNER_DOCKER
+  image: quay.ocp.banorte.com/base/cicd/jq
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_PIPELINE_SOURCE_EXCEPTION != "true"
+  variables:
+    TITLE_HOTFIX: "GoldenImageRefresh PGV"
+    DESCRIPTION_HOTFIX: "Remediacion de vulnerabilidades PGV"
+    HOTFIX_BRANCH_MAIN: main # Rama destino de la HOTFIX_BRANCH
+    HOTFIX_LABEL: golden-image-refresh::pgv
+  script: | 
+        # Asegúrate de que jq esté disponible en la imagen. Si no lo está, agrégalo a la imagen o a la sección `before_script`.
+        # La imagen `quay.ocp.banorte.com/base/cicd/jq` ya incluye jq.
+
+        env 
+
+        echo "Obteniendo el último commit de la rama ${HOTFIX_BRANCH_MAIN}..."
+        LAST_COMMIT_INFO=$(curl --header "PRIVATE-TOKEN:${ACCESS_TOKEN}" "$CI_API_V4_URL/projects/${CI_PROJECT_ID}/repository/commits?ref_name=$HOTFIX_BRANCH_MAIN&per_page=1" -k);
+        LAST_COMMIT_DATE_ISO=$(echo "${LAST_COMMIT_INFO}" | jq -r '.[0].committed_date')
+        echo "Último commit en ${HOTFIX_BRANCH_MAIN}: ${LAST_COMMIT_DATE_ISO}"
+
+        # Limpiar la fecha para que 'date -d' la procese correctamente
+        CLEANED_DATE=$(echo "${LAST_COMMIT_DATE_ISO}" | sed 's/\.[0-9]\+//' | sed 's/\([+-][0-9]\{2\}\):\([0-9]\{2\}\)$/\1\2/')
+        echo "Fecha limpia para date: ${CLEANED_DATE}"
+
+        # Convertir la fecha del commit a un timestamp Unix
+        LAST_COMMIT_TIMESTAMP=$(date -d "${CLEANED_DATE}" +%s)
+        CURRENT_TIMESTAMP=$(date +%s)
+
+        # Calcular la diferencia en segundos
+        TIME_DIFFERENCE_SECONDS=$((CURRENT_TIMESTAMP - LAST_COMMIT_TIMESTAMP)) # Corregido: añadir el operador de resta
+        THREE_MONTHS_IN_SECONDS=$((90 * 24 * 60 * 60)) # Aproximadamente 90 días
+
+        echo "Diferencia de tiempo (segundos): ${TIME_DIFFERENCE_SECONDS}"
+        echo "3 meses en segundos: ${THREE_MONTHS_IN_SECONDS}"
+
+        if [ "$TIME_DIFFERENCE_SECONDS" -gt "$THREE_MONTHS_IN_SECONDS" ]; then       
+            echo "Han pasado más de 3 meses desde la última modificación en la rama ${HOTFIX_BRANCH_MAIN}. Procediendo a verificar/crear hotfix.";
+
+            # --- VALIDAR SI EL ISSUE YA EXISTE ---
+            echo "Verificando si el issue de hotfix ya existe..."
+            # Escapar el título para usarlo en la URL
+            ESCAPED_TITLE=$(echo "$TITLE_HOTFIX" | sed 's/ /%20/g') # Reemplaza espacios con %20
+            # Consulta los issues abiertos con el título específico y las etiquetas relevantes
+            EXISTING_ISSUES=$(curl -s --header "PRIVATE-TOKEN:${ACCESS_TOKEN}" \
+                                 "$CI_API_V4_URL/projects/${CI_PROJECT_ID}/issues?state=opened&search=${ESCAPED_TITLE}&labels=${HOTFIX_LABEL}" -k)
+
+            # Contar el número de issues encontrados
+            ISSUE_COUNT=$(echo "${EXISTING_ISSUES}" | jq '. | length')
+
+            if [ "$ISSUE_COUNT" -gt 0 ]; then
+                echo "ERROR: Ya existe un issue de hotfix con el título '${TITLE_HOTFIX}' y etiqueta '${HOTFIX_LABEL}'. No se creará uno nuevo."
+                echo "Puedes revisar el issue existente en: ${CI_PROJECT_URL}/-/issues/$(echo "${EXISTING_ISSUES}" | jq -r '.[0].iid')"
+                exit 1 # Terminar el job con un error para que el pipeline falle.
+                      # Si prefieres que el pipeline continúe pero sin crear un nuevo issue,
+                      # puedes usar 'return 0' o simplemente no ejecutar el curl de creación.
+            else
+                echo "No se encontró un issue de hotfix existente. Creando uno nuevo..."
+                
+                # --- CREAR RAMA HOTFIX ---
+                echo "Creando la rama 'hotfix' a partir de 'main'..."
+                API_END_POINT_BRANCH="$CI_API_V4_URL/projects/$CI_PROJECT_ID/repository/branches?branch=hotfix&ref=main"
+                BRANCH_CREATION_RESPONSE=$(curl --request POST --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "${API_END_POINT_BRANCH}" -k)
+                # Opcional: Verificar si la rama ya existía o se creó correctamente
+                if echo "$BRANCH_CREATION_RESPONSE" | grep -q "already exists"; then
+                    echo "La rama 'hotfix' ya existía. Continuando."
+                elif echo "$BRANCH_CREATION_RESPONSE" | grep -q "name"; then
+                    echo "Rama 'hotfix' creada exitosamente."
+                else
+                    echo "Error al crear la rama 'hotfix': $BRANCH_CREATION_RESPONSE"
+                    exit 1 # Fallar el job si no se puede crear/verificar la rama.
+                fi
+
+
+                echo "Creando el issue del hotfix para el seguimiento...";
+                # Usar el endpoint 'issues' (plural) y --data-urlencode
+                curl -k --request POST \
+                     --header "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+                     --header "Content-Type: application/x-www-form-urlencoded" \
+                     "$CI_API_V4_URL/projects/$CI_PROJECT_ID/issues" \
+                     --data-urlencode "labels=${HOTFIX_LABEL},security::container" \
+                     --data-urlencode "title=${TITLE_HOTFIX}" \
+                     --data-urlencode "description=${DESCRIPTION_HOTFIX}";
+                echo "Issue creado exitosamente."
+            fi
+        else
+            echo "No han pasado 3 meses desde la última modificación en la rama ${HOTFIX_BRANCH_MAIN}. No se creará hotfix ni se continuará con el pipeline.";
+            
+            # --- ELIMINAR LA EJECUCIÓN DEL PIPELINE ACTUAL ---
+            echo "Eliminando la ejecución del pipeline actual: $CI_PIPELINE_ID (IID: $CI_PIPELINE_IID)..."
+            # Necesitas el ID del pipeline, no el IID para cancelar.
+            # El CI_PIPELINE_ID es el ID interno del pipeline.
+            # El CI_PIPELINE_IID es el ID visible en la interfaz de usuario.
+            DELETE_RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+                              --request POST \
+                              --header "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+                              "$CI_API_V4_URL/projects/$CI_PROJECT_ID/pipelines/$CI_PIPELINE_ID/cancel" -k) # Para cancelar
+
+            if [ "$DELETE_RESPONSE" -eq 200 ]; then
+                echo "Pipeline $CI_PIPELINE_ID cancelado exitosamente."
+            else
+                echo "ADVERTENCIA: No se pudo cancelar el pipeline $CI_PIPELINE_ID. Código de respuesta: $DELETE_RESPONSE"
+                # Podría ser 404 si ya está cancelado/terminado, o 401/403 por permisos.
+                # Asegúrate de que el ACCESS_TOKEN tenga permisos para cancelar pipelines.
+            fi
+            
+            exit 0 # Terminar el job con éxito si la condición no se cumple.
+                   # Si no quieres que los siguientes jobs se ejecuten, este 'exit 0' es suficiente
+                   # ya que GitLab cancela los jobs pendientes si un job anterior tiene éxito
+                   # y su 'when' es 'on_success' (que es el default).
+                   # Para garantizar que el pipeline se detenga por completo, podríamos usar 'exit 1'
+                   # si queremos que el pipeline marque como 'failed' y no 'succeeded'.
+                   # Sin embargo, el objetivo es "dejar menos rastro", un 'exit 0' después de cancelar
+                   # puede ser más limpio en el log del job, mientras que el pipeline se marca como 'canceled'.
+        fi

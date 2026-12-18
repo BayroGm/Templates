@@ -1,0 +1,33 @@
+.unit-test-pnpm:
+  image: quay.ocp.banorte.com/golden/nodejs-${BUILD_IMAGE_VERSION}
+  variables:
+    GIT_STRATEGY: clone
+    CI: "false"
+    BUILD_IMAGE_VERSION: 18
+  stage: build
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  script:
+    echo "test"
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 180 days
+    paths:
+      - www/
+
+.unit-test-pnpm-angular:
+  extends: .unit-test-pnpm
+
+.unit-test-pnpm-react:
+  extends: .unit-test-pnpm
+
+.unit-test-pnpm-express:
+  extends: .unit-test-pnpm
+
+.unit-test-pnpm-vue:
+  extends: .unit-test-pnpm
+

@@ -1,0 +1,58 @@
+.oc-rollback:
+  script: |
+
+    # Rollback
+    oc rollback $OC_DEPLOY_NAME
+
+.oc-rollback-blue-green:
+  script: | 
+
+    if [ -z ${LAST_VERSION} ]; 
+    then
+
+      echo "${ERROR} USAR TAGS EN GITLAB!!";
+      exit 0;
+
+    else
+      if [[ -z ${PREV_VERSION} ]]; 
+      then
+        echo -e "No existe versión previa \U0001f614 "
+        exit 0;        
+      else
+
+        echo -e "Existe multiple version  ${INFO} BLUE ${TXT_CLEAR} - ${SUCCESS} GREEN ${TXT_CLEAR} Strategy is  supported" 
+        
+        # Proceso de cambio, de blue - green, obtener ruta principal y si existe tomar la decisión de que hacer para desplegar
+        IS_EXIST_ROUTE_PPAL=$(oc get route "$OC_DEPLOY_NAME"  -o jsonpath='{.spec.to.name}' 2> /dev/null);
+        echo -e "${INFO} Validar la ruta principal ${TXT_CLEAR}";
+
+        if [ -z ${IS_EXIST_ROUTE_PPAL} ]; 
+        then
+
+            echo -e "${WARNING} No existe una ruta principal para el despligue ${TXT_CLEAR} ";
+            echo -e "Generar ruta y asigandola a blue o green";
+            
+            oc get service/$OC_DEPLOY_NAME  2> /dev/null || ( oc delete all -l app=$OC_DEPLOY_NAME && oc new-app --name $OC_DEPLOY_NAME  -i=$CI_PROJECT_NAME  --as-deployment-config );            
+            
+            # oc expose service/$OC_DEPLOY_NAME 2> /dev/null || echo -e "${WARNING} Service expuesto previamente...${TXT_CLEAR}";
+            if [[ -n $NO_EXPOSE_ROUTE  ]]; then
+              echo "La ruta no se expone";
+            else
+              oc get routes $OC_DEPLOY_NAME 2> /dev/null ||  oc create route edge --service=$OC_DEPLOY_NAME ;
+            fi
+
+            # VALIDAR RUTA GENERAR EDGE
+            TLS_ROUTE=$(oc get routes $OC_DEPLOY_NAME -o jsonpath='{.spec.tls}');            
+            if [[ $TLS_ROUTE == "" ]]; then echo -e "${WARNING} Sin terminación TLS edge regenerarla ${TXT_CLEAR} "; oc delete route $OC_DEPLOY_NAME ; oc create route edge --service=$OC_DEPLOY_NAME ;  fi;  
+
+        fi; 
+            echo "La ruta principal es la siguiente";
+            oc get routes $OC_DEPLOY_NAME;
+            
+            INITIAL_ROUTE=$(oc get route $OC_DEPLOY_NAME -o yaml | grep "    name:" | awk -F " " '{print $2}')         
+            # Colocar ruta principal en blue                      
+            OC_DEPLOY=$OC_DEPLOY_NAME-blue;
+            oc patch route/$OC_DEPLOY_NAME -p "{\"spec\":{\"to\":{\"name\":\"${OC_DEPLOY}\"}}}";           
+      fi;
+    fi; 
+

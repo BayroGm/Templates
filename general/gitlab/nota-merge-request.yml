@@ -1,0 +1,101 @@
+notificacion-aprobadores:
+  stage: .post
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+    #pull_policy: always #if-not-present #allowed_pull_policies del runner
+  tags:    
+    - $RUNNER_DOCKER 
+  script: | 
+        exit 0;
+        
+        echo "PROYECTO = $NOTE_PROJECT_ID "
+        echo "Consular Aprobadores"
+        curl -o approvers.json --header "PRIVATE-TOKEN:$ACCESS_TOKEN"  "$CI_API_V4_URL/projects/$NOTE_PROJECT_ID/approval_rules" -k
+
+        # Genera un archivo con los ids de los proyectos.
+        echo "Consultar de aprobadores completa."
+        users=$(jq '.[].eligible_approvers[].username' approvers.json)
+
+        users=$(echo $users | sed 's/A/@A/g')
+        users=$(echo $users | sed 's/\"//g')
+        body="$NOTE_MESSAGE $users";
+        data="{ \"id\": $NOTE_PROJECT_ID, \"merge_request_iid\": $NOTE_MERGE_REQUEST_ID, \"body\": \" $body \" }"
+
+        # Obtener usuarios aprobadores
+        echo $data
+
+        echo "Realizar la generación de la nota."
+        # Enviar nota al. merge request.
+        curl -o nota.json --request POST --header "PRIVATE-TOKEN:$ACCESS_TOKEN"  \
+        --data "$data" \
+        -H "Content-Type: application/json" \
+        "$CI_API_V4_URL/projects/$NOTE_PROJECT_ID/merge_requests/$NOTE_MERGE_REQUEST_ID/notes" -k 
+  variables : 
+    NOTE_PROJECT_ID: $CI_PROJECT_ID 
+    NOTE_MERGE_REQUEST_ID: $CI_MERGE_REQUEST_IID
+    NOTE_MESSAGE: "Favor de realizar la aprobación en el merge request <br> $CI_MERGE_REQUEST_TITLE del proyecto $CI_PROJECT_NAME hacia $CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+  rules: 
+    - !reference [.rules-development, rules-mr]
+
+notificacion-seguridad:
+  stage: .post
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+    #pull_policy: always #if-not-present #allowed_pull_policies del runner
+  tags:    
+    - $RUNNER_DOCKER 
+  script: | 
+
+        exit 0;
+        # apk add --no-cache curl jq 
+
+        echo "PROYECTO = $NOTE_PROJECT_ID "
+        echo "Consular Aprobadores"
+        URL_APPROVALS="$CI_API_V4_URL/projects/$CI_MERGE_REQUEST_PROJECT_ID/merge_requests/$NOTE_MERGE_REQUEST_ID/approvals";
+        echo "URL Aprobadores $URL_APPROVALS"
+        curl -o approvals.json --header "PRIVATE-TOKEN:$ACCESS_TOKEN"  "$URL_APPROVALS" -k
+
+        # Genera un archivo con los ids de los proyectos.
+        echo "Consultar de aprobadores completa."
+        users=$(jq '.suggested_approvers[].username' approvals.json);
+
+        #Validar incumplimiento de las reglas
+        is_approval_rules_left=$(jq '.approval_rules_left' approvals.json);
+        if [[  $is_approval_rules_left == "[]" ]]; 
+        then 
+            echo -e "Reglas pasadas con exito.";
+            exit 0; 
+        else         
+            echo -e "Se incumplen algunas reglas  \U0001f614"
+
+            approval_rules_left=$(jq '.approval_rules_left[].name' approvals.json);
+            approval_rules_left=$(echo $approval_rules_left | sed 's/\"/ /g');
+
+            echo -e "Usuarios aprobadores"
+            # Agregar el arroba para los usuarios en la nota.
+            users=$(echo $users | sed 's/A/@A/g')
+            users=$(echo $users | sed 's/\"//g')
+
+            echo -e "Usuarios aprobadores $users";
+
+            body="$NOTE_MESSAGE <br> $users. <br>Se incumplen las reglas para los escaneos de <br> <b> $approval_rules_left </b>"
+
+            echo $body;
+            data="{ \"id\": $NOTE_PROJECT_ID, \"merge_request_iid\": $NOTE_MERGE_REQUEST_ID, \"body\": \" $body \" }"
+
+            # Obtener usuarios aprobadores
+            echo $data;
+            echo "Realizar la generación de la nota";
+            # Enviar nota al. merge request.
+
+            curl -o nota.json --request POST --header "PRIVATE-TOKEN:$ACCESS_TOKEN"  \
+            --data "$data" \
+            -H "Content-Type: application/json" \
+            "$CI_API_V4_URL/projects/$NOTE_PROJECT_ID/merge_requests/$NOTE_MERGE_REQUEST_ID/notes" -k 
+        fi;
+  variables : 
+    NOTE_PROJECT_ID: $CI_PROJECT_ID 
+    NOTE_MERGE_REQUEST_ID: $CI_MERGE_REQUEST_IID
+    NOTE_MESSAGE: "Favor de realizar le aprobación del merge request $CI_MERGE_REQUEST_TITLE del proyecto $CI_PROJECT_NAME hacia $CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+  rules: 
+    - !reference [.rules-development, rules-mr]

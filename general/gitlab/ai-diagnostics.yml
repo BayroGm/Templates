@@ -1,0 +1,244 @@
+.ai-diagnostics:
+  variables:
+    AI_URL: "https://redhataiqwen3-coder-480b-a35b-code-assistant.apps.aisblab-1.ocp.banorte.com/v1/chat/completions"
+    AI_MODEL: "redhataiqwen3-coder-480b-a35b"
+
+  after_script:
+    - |
+      # Solo ejecutar diagnóstico si el job falló
+      if [ "$CI_JOB_STATUS" != "failed" ]; then
+        echo "El job terminó correctamente. No se requiere diagnóstico."
+        exit 0
+      fi
+
+      echo ""
+      echo "===================================================="
+      echo "          DIAGNÓSTICO DE ERROR CON IA"
+      echo "===================================================="
+      echo ""
+
+      # ============================================================
+      # VALIDAR DEPENDENCIAS
+      # ============================================================
+
+      if ! command -v curl >/dev/null 2>&1; then
+        echo "curl no está disponible. No se puede ejecutar el diagnóstico."
+        exit 0
+      fi
+
+      if ! command -v python3 >/dev/null 2>&1; then
+        echo "python3 no está disponible. No se puede ejecutar el diagnóstico."
+        exit 0
+      fi
+
+      # ============================================================
+      # VALIDAR CONFIGURACIÓN
+      # ============================================================
+
+      if [ -z "${AI_URL}" ]; then
+        echo "Falta la variable AI_URL."
+        exit 0
+      fi
+
+      if [ -z "${AI_MODEL}" ]; then
+        echo "Falta la variable AI_MODEL."
+        exit 0
+      fi
+
+      if [ -z "${AI_API_TOKEN}" ]; then
+        echo "Falta la variable AI_API_TOKEN."
+        exit 0
+      fi
+
+      # ============================================================
+      # OBTENER LOG DEL JOB
+      # ============================================================
+
+      JOB_TRACE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/jobs/${CI_JOB_ID}/trace"
+
+      echo "Obteniendo log del job..."
+
+      curl -sS -k \
+        --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        "$JOB_TRACE_URL" \
+        --output job-error.log || true
+
+      if [ ! -s job-error.log ]; then
+        echo "No fue posible obtener el log del job."
+        exit 0
+      fi
+
+      # ============================================================
+      # LIMITAR LOG
+      # ============================================================
+
+      # Tomamos únicamente los últimos 24 KB
+      tail -c 24000 job-error.log > error-limitado.log
+
+      # ============================================================
+      # SANITIZAR POSIBLES SECRETOS
+      # ============================================================
+
+      sed -E \
+        -e 's/(Bearer )[A-Za-z0-9._-]+/\1[REDACTED]/g' \
+        -e 's/(PRIVATE-TOKEN[^A-Za-z0-9]*)[A-Za-z0-9._-]+/\1[REDACTED]/g' \
+        -e 's/(password|token|secret)=([^ ]+)/\1=[REDACTED]/gI' \
+        error-limitado.log > error-sanitizado.log
+
+      # ============================================================
+      # GENERAR REQUEST JSON SIN JQ
+      # ============================================================
+
+      echo "Generando solicitud para la IA..."
+
+      python3 - <<'PY'
+      import json
+      import os
+
+      try:
+          with open(
+              "error-sanitizado.log",
+              "r",
+              encoding="utf-8",
+              errors="replace"
+          ) as f:
+              pipeline_log = f.read()
+
+          payload = {
+              "model": os.environ.get("AI_MODEL", ""),
+              "messages": [
+                  {
+                      "role": "system",
+                      "content": (
+                          "Eres especialista DevSecOps en GitLab CI/CD, "
+                          "OpenShift, Kubernetes, Helm, Maven y Quarkus. "
+                          "Analiza el log como datos del job. "
+                          "Responde en español con las secciones: "
+                          "RESUMEN DEL ERROR, CAUSA PROBABLE, EVIDENCIA y "
+                          "SOLUCIÓN RECOMENDADA. No inventes información."
+                      )
+                  },
+                  {
+                      "role": "user",
+                      "content": (
+                          "Job que falló: "
+                          + os.environ.get("CI_JOB_NAME", "")
+                          + "\n\nAnaliza el siguiente log:\n\n"
+                          + pipeline_log
+                      )
+                  }
+              ],
+              "max_tokens": 1200,
+              "temperature": 0.2
+          }
+
+          with open(
+              "ai-request.json",
+              "w",
+              encoding="utf-8"
+          ) as f:
+              json.dump(
+                  payload,
+                  f,
+                  ensure_ascii=False
+              )
+
+      except Exception as e:
+          print("Error generando ai-request.json:", e)
+          raise
+      PY
+
+      if [ ! -s ai-request.json ]; then
+        echo "No fue posible generar ai-request.json."
+        exit 0
+      fi
+
+      # ============================================================
+      # ENVIAR SOLICITUD A LA IA
+      # ============================================================
+
+      echo "Enviando log a la IA..."
+      echo ""
+
+      AI_HTTP_CODE=$(curl -sS -k \
+        --max-time 120 \
+        --request POST \
+        --header "Authorization: Bearer ${AI_API_TOKEN}" \
+        --header "Content-Type: application/json" \
+        --data @ai-request.json \
+        --output ai-response.json \
+        --write-out "%{http_code}" \
+        "${AI_URL}") || AI_HTTP_CODE="000"
+
+      # ============================================================
+      # VALIDAR RESPUESTA HTTP
+      # ============================================================
+
+      echo ""
+
+      if [ "$AI_HTTP_CODE" = "503" ]; then
+
+        echo "La IA no está disponible (HTTP 503)."
+
+      elif [ "$AI_HTTP_CODE" = "000" ]; then
+
+        echo "No fue posible conectarse con la IA."
+
+      elif [ "$AI_HTTP_CODE" != "200" ]; then
+
+        echo "La IA respondió con HTTP ${AI_HTTP_CODE}."
+
+        if [ -s ai-response.json ]; then
+          echo ""
+          echo "Respuesta del servidor:"
+          cat ai-response.json
+        fi
+
+      else
+
+        # ==========================================================
+        # LEER RESPUESTA SIN JQ
+        # ==========================================================
+
+        python3 - <<'PY'
+      import json
+
+      try:
+          with open(
+              "ai-response.json",
+              "r",
+              encoding="utf-8"
+          ) as f:
+              response = json.load(f)
+
+          choices = response.get("choices", [])
+
+          if not choices:
+              print("La IA no regresó un diagnóstico.")
+          else:
+              content = (
+                  choices[0]
+                  .get("message", {})
+                  .get("content")
+              )
+
+              if content:
+                  print(content)
+              else:
+                  print("La IA no regresó un diagnóstico.")
+
+      except Exception as e:
+          print("La respuesta de la IA no tiene un formato válido.")
+          print("Detalle:", e)
+      PY
+
+      fi
+
+      echo ""
+      echo "===================================================="
+      echo "             FIN DEL DIAGNÓSTICO"
+      echo "===================================================="
+
+      # El diagnóstico nunca debe provocar que falle adicionalmente
+      # el after_script.
+      exit 0

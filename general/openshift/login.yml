@@ -1,0 +1,136 @@
+#https://docs.gitlab.com/ee/ci/yaml/yaml_optimization.html#anchors
+#  DEFINE: LOGIN OPENSHIFT  
+.oc-login: #Hidden Job login
+  before_script: |
+
+    # Oc Login
+    echo -e "\e[0Ksection_start:`date +%s`:login_openshift[collapsed=true]\r\e[0KLOGIN OPENSHIFT ";
+
+    # Heredar el nombre de GITLAB, SI no esta completo el prepare lo arregla.
+    #OC_DEPLOY_NAME=$CI_PROJECT_NAME
+    if [[ -n "$CONFIG_CICD" ]];then
+      OC_DEPLOY_NAME=$CI_DEPLOY_NAME
+      echo "Despliegue con PIPELINE DINAMICO";
+    else
+      OC_DEPLOY_NAME=$CI_PROJECT_NAME
+      echo "Despliegue TRADICIONAL";
+    fi;
+    
+
+    if [ -z ${OPENSHIFT_SERVER} ]; then echo -e " EMPTY  ${ERROR}OPENSHIFT_SERVER${TXT_CLEAR} CICD Variable "; exit 1; else echo -e "OPENSHIFT_SERVER=$OPENSHIFT_SERVER"; fi    
+    if [ -z ${OC_NAMESPACE} ]; then echo -e " EMPTY  ${ERROR}OC_NAMESPACE${TXT_CLEAR} CICD Variable "; exit 1; else echo -e "OC_NAMESPACE=$OC_NAMESPACE"; fi
+    if [ -z ${OPENSHIFT_TOKEN} ]; then echo -e " EMPTY  ${ERROR}token${TXT_CLEAR} CICD Variable "; exit 1; else echo -e "OPENSHIFT_TOKEN=privado..."; fi
+
+    if [ -z ${OC_GROUP_APP} ];  then echo -e "EMPTY ${WARNING}OC_GROUP_APP${TXT_CLEAR} CICD Variable, Se generar automaticamente"; OC_GROUP_APP=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print tolower($0)}'); else echo -e "OC_GROUP_APP=$OC_GROUP_APP"  - APP GROUP; fi
+    if [ -z ${OC_DEPLOYMENT_TYPE} ];  then echo -e "EMPTY ${WARNING}OC_DEPLOYMENT_TYPE${TXT_CLEAR} CICD Variable "; else echo -e "OC_DEPLOYMENT_TYPE=$OC_DEPLOYMENT_TYPE"  - OC_DEPLOYMENT_TYPE; fi
+    if [ -z ${OC_DEPLOY_NAME} ]; then echo -e "EMPTY ${WARNING}OC_DEPLOY_NAME${TXT_CLEAR} CICD Variable "; else echo -e "OC_DEPLOY_NAME=$OC_DEPLOY_NAME - DeployConfig $OC_DEPLOY_NAME"; fi              
+
+    # Por permisos del runner
+    #export KUBECONFIG=/tmp/.kube/config
+
+    oc login $OPENSHIFT_SERVER --token="$OPENSHIFT_TOKEN" --insecure-skip-tls-verify
+    
+    # IF EXISTS NAMESPACE 
+    oc project "$OC_NAMESPACE" 
+    
+    # oc asociar el grupo de ldap (openshift_aplicacion_admin)
+    echo -e "\e[0Ksection_end:`date +%s`:login_openshift\r\e[0K"
+
+
+    echo -e "\e[0Ksection_start:`date +%s`:prepare_openshift[collapsed=true]\r\e[0KPULL_SECRETS OPENSHIFT ";
+
+    # Configurar PullSecret
+    oc delete secret quay-registry  2> /dev/null || echo -e " Error al eliminar secret pull image" ;
+    oc create secret docker-registry quay-registry --docker-server=$QUAY_REGISTRY --docker-username=$QUAY_USER --docker-password=${QUAY_PASS} --namespace $OC_NAMESPACE 2> /dev/null || echo -e " Error crear secret pull image" ;
+    oc secrets link default quay-registry --for=pull --namespace $OC_NAMESPACE  2> /dev/null || echo -e " Error al asociar secret pull image" ;
+    
+
+    # Configurar PullSecret Queretaro
+    oc delete secret quay-reg-quer-pipe  2> /dev/null || echo -e " Error al eliminar secret pull image Querétaro" ;
+    oc create secret docker-registry quay-reg-quer-pipe --docker-server=$QUAY_REGISTRY_QUER --docker-username=$QUAY_USER_QUER --docker-password=${QUAY_PASS_QUER} --namespace $OC_NAMESPACE 2> /dev/null || echo -e " Error crear secret pull image Querétaro" ;
+    oc secrets link default quay-reg-quer-pipe --for=pull --namespace $OC_NAMESPACE  2> /dev/null || echo -e " Error al asociar secret pull image Querétaro" ;
+
+
+    # Configurar PullSecret Queretaro organizacion CUSTOM
+    oc delete secret quay-reg-quer-cust  2> /dev/null || echo -e " Error al eliminar secret pull image Querétaro Custom" ;
+    oc create secret docker-registry quay-reg-quer-cust --docker-server=$QUAY_REGISTRY_CUSTOM --docker-username=$QUAY_USER_CUSTOM --docker-password=${QUAY_PASS_CUSTOM} --namespace $OC_NAMESPACE 2> /dev/null || echo -e " Error crear secret pull image Querétaro Custom" ;
+    oc secrets link default quay-reg-quer-cust --for=pull --namespace $OC_NAMESPACE  2> /dev/null || echo -e " Error al asociar secret pull image Querétaro Custom" ;
+
+
+    # Configurar PullSecret Temporal
+    #oc delete secret quay-reg-temp  2> /dev/null || echo -e " Error al eliminar secret pull image Temporal" ;
+    #oc create secret docker-registry quay-reg-temp --docker-server=$QUAY_REGISTRY_TEMP --docker-username=$QUAY_USER_TEMP --docker-password=${QUAY_PASS_TEMP} --namespace $OC_NAMESPACE 2> /dev/null || echo -e " Error crear secret pull image Temporal" ;
+    #oc secrets link default quay-reg-temp --for=pull --namespace $OC_NAMESPACE  2> /dev/null || echo -e " Error al asociar secret pull image Querétaro" ;
+
+
+    # Configurar la ca-inject
+    # objeto independiente 
+    oc create configmap ca-inject && oc label configmap ca-inject config.openshift.io/inject-trusted-cabundle=true  
+
+
+
+    # === CONFIGMAP ca-root específico del proyecto (sin inyección automática) ===
+    oc delete configmap ca-root --namespace "$OC_NAMESPACE" 2>/dev/null || true
+    oc create configmap ca-root --namespace "$OC_NAMESPACE" --from-literal=ca-bundle.crt="$(cat <<'EOF'
+    # CA BANORTE SHA256
+    -----BEGIN CERTIFICATE-----
+    MIIFmDCCBICgAwIBAgIKW5XZCAABAAAACzANBgkqhkiG9w0BAQsFADBYMQswCQYD
+    VQQGEwJNWDEeMBwGA1UEChMVU2VndXJpZGFkIEluZm9ybWF0aWNhMSkwJwYDVQQD
+    EyBHcnVwbyBGaW5hbmNpZXJvIEJhbm9ydGUgQ0EgUm9vdDAeFw0xNjAzMTgxOTI1
+    MjZaFw0zNjAzMTgxOTE5MTJaMHkxCzAJBgNVBAYTAk1YMRkwFwYKCZImiZPyLGQB
+    GRYJZ2ZiYW5vcnRlMR4wHAYDVQQKExVTZWd1cmlkYWQgaW5mb3JtYXRpY2ExLzAt
+    BgNVBAMTJkdydXBvIEZpbmFuY2llcm8gQmFub3J0ZSBDQSBFbnRlcnByaXNlMIIB
+    IjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyWbh14tNGG/SLnJNZJTaYrXG
+    03PqfCt/5+Aozzkl01j0n2tuvkA6skyXoNo13+8bPTRUmEb1h2+cqrtZQNvm2JZ3
+    AJ7ZqyOlFWBH9DvH5+kHe8gLJTrB7W1pnwLXSRhtVWWDgOQqyS/MkxjsMfAUhBC4
+    ss6zaHXoVTNFcjGh31k1yeTajWWSE+ww4UpY1F9d4Yxhj9w9dQ9qbkyUsO/mEOtd
+    uJTt74V6mLFQ6twip5OaSrN7xyXJ2piUXStEHipc0fZu4DkBx2B4Zgg2/APQqw7g
+    Pzv2C0aTTmfvv1MWjoGpAmkw1K17tLP9RIsa8BfAYhD+5rieAEXdWhv9pA51pQID
+    AQABo4ICQTCCAj0wDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQU0AT2z6+fa7l9
+    214gNGCtMwelDNMwCwYDVR0PBAQDAgGGMBAGCSsGAQQBgjcVAQQDAgEBMCMGCSsG
+    AQQBgjcVAgQWBBQf2dotxOYdO2Bsh441KvrZJQUJQzAZBgkrBgEEAYI3FAIEDB4K
+    AFMAdQBiAEMAQTAfBgNVHSMEGDAWgBSWhrlV9PM65JP7xrKgvBjSsDWcwTCBsgYD
+    VR0fBIGqMIGnMIGkoIGhoIGehlFodHRwOi8vY2EtYmFub3J0ZS1yb290L0NlcnRF
+    bnJvbGwvR3J1cG8lMjBGaW5hbmNpZXJvJTIwQmFub3J0ZSUyMENBJTIwUm9vdCgx
+    KS5jcmyGSWZpbGU6Ly9DQS1CQU5PUlRFLVJPT1QvQ2VydEVucm9sbC9HcnVwbyBG
+    aW5hbmNpZXJvIEJhbm9ydGUgQ0EgUm9vdCgxKS5jcmwwgdUGCCsGAQUFBwEBBIHI
+    MIHFMIHCBggrBgEFBQcwAoaBtWxkYXA6Ly8vQ049R3J1cG8lMjBGaW5hbmNpZXJv
+    JTIwQmFub3J0ZSUyMENBJTIwUm9vdCxDTj1BSUEsQ049UHVibGljJTIwS2V5JTIw
+    U2VydmljZXMsQ049U2VydmljZXMsQ049Q29uZmlndXJhdGlvbixEQz1nZmJhbm9y
+    dGU/Y0FDZXJ0aWZpY2F0ZT9iYXNlP29iamVjdENsYXNzPWNlcnRpZmljYXRpb25B
+    dXRob3JpdHkwDQYJKoZIhvcNAQELBQADggEBAPMUYQlW2Y0PmXRZGlrLN6V1yGQH
+    qCPfXa2iHK6XnscaYgH1a9PSN1JOp7LeNgOcOgrv5h8Lz8fr038Lwt/16/hC/+Bv
+    IJBUQGkgjtw0Tun68qfFNtjyRa/Iy4Tps6l73hjjUCeV75pgStxEFYeyWkwfyxOY
+    UtLB+ApLvgz0njh5nI+DdYNI8fF4zZ7/eTfSL36deOQf25TC052/UtYeBNqwjdIU
+    vllM0u/CTJJ3D60vp3Kkb7lNA/NepcVzU33h1dt1aAb3MxaBTFp33bcxVcH5w4B3
+    gqw0GGAUsr19lSnj6y/nFFeArBbZlSo+JSeT/3/5reQDRVdlzv0bMO0NMMk=
+    -----END CERTIFICATE-----
+    -----BEGIN CERTIFICATE-----
+    MIIDsjCCApqgAwIBAgIQejvJeGyWILFL+wGv/0ie6TANBgkqhkiG9w0BAQsFADBY
+    MQswCQYDVQQGEwJNWDEeMBwGA1UEChMVU2VndXJpZGFkIEluZm9ybWF0aWNhMSkw
+    JwYDVQQDEyBHcnVwbyBGaW5hbmNpZXJvIEJhbm9ydGUgQ0EgUm9vdDAeFw0xNjAz
+    MTgxOTA5MTJaFw0zNjAzMTgxOTE5MTJaMFgxCzAJBgNVBAYTAk1YMR4wHAYDVQQK
+    ExVTZWd1cmlkYWQgSW5mb3JtYXRpY2ExKTAnBgNVBAMTIEdydXBvIEZpbmFuY2ll
+    cm8gQmFub3J0ZSBDQSBSb290MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKC
+    AQEA9ZT5rMQYAcPfRI1GlU7R9yyQJ2PsVHKiyvG5NJ4CKAnc5qFqsQKntq/IJHLL
+    7ot1MS3tuvy0CLvmJD3BW20n4QHZHEm4jVpsAdeXsvboiLMV9sZ1OkGWe7NNEjc+
+    QUvB5hz+Sod984mLSKkRF+82eWTXWl/ZHzuJoB57IVf+EVU2gGWe9nv2c+q4Oui+
+    6IPNOgBHPz8x+DHCkOjpppuTG54YpWoymmSwrj43fQY41L5bsw19TK6cT619AQ+r
+    1Z2B6H5aGFdP2WcUoTYRb9ssMWyI7m5homu3zXYQLa9DLUmLqqr1h3o0NqZwQT+O
+    pt78S1fxDoUKNWDPWkL4QcYAowIDAQABo3gwdjALBgNVHQ8EBAMCAYYwDwYDVR0T
+    AQH/BAUwAwEB/zAdBgNVHQ4EFgQUloa5VfTzOuST+8ayoLwY0rA1nMEwEgYJKwYB
+    BAGCNxUBBAUCAwEAATAjBgkrBgEEAYI3FQIEFgQUKTGxQCYmYcykZryA7VWMy685
+    J/swDQYJKoZIhvcNAQELBQADggEBAG8eKSseP3aE/vS/bBIkdGH1DYYFvEZ6FSDl
+    Ig4q3J3kSVdTfSXsZ3hhJ72XcNvUZiFRBSA2Bfwxly1jIx4gIuPFt1tsa6MSqxBe
+    nYc+bP13tExw8wHOkmZl7kzzNxE5wXBM1c1DPrixSO4Muxb3Z+vhcTwXEigRNSBW
+    dH/0r/OmM8w8KHv/bW9UN0tEAJHPzbfMSAjbMObR/tFuFyW3z874nm+eF3az1/6T
+    umq9RJ9tZgc2rzPhI9TwGQ2dGPuZZd5Fc/DQpUQ7vlYx1+XihCm7Ia1lT5HVDq0J
+    GuaGe+84BBoqp0B/N4WdaaOHhn7i6+u3xzDozfFqCgGTNcVga48=
+    -----END CERTIFICATE-----
+    EOF
+    )"
+    echo "ConfigMap ca-root creado con contenido fijo en $OC_NAMESPACE"
+
+    echo -e "\e[0Ksection_end:`date +%s`:prepare_openshift\r\e[0K"
+  tags:
+    - $RUNNER_DOCKER # Runner con podman, docker 

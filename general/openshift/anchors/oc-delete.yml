@@ -1,0 +1,12 @@
+.oc-delete:
+  stage: deploy
+  retry: 2
+  allow_failure: false
+  script: 
+    - oc project 
+    - oc delete all -l app=$OC_DEPLOY_NAME >> artifact.txt
+  artifacts:
+    paths:
+      - artifact.txt
+  tags:
+    - $RUNNER_DOCKER

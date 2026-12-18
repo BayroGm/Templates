@@ -1,0 +1,138 @@
+include:
+  - local: 'templates/context-setup.yml'
+
+prepare-config-context:
+  extends: .prepare-config-context
+  tags:
+    - $RUNNER_DEPLOY
+
+.cloud-function:
+  needs: ["prepare-config-context"]
+  stage: deploy
+  image:
+    name: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+    pull_policy: always
+  tags:
+    - $RUNNER_DEPLOY
+  variables:
+    GIT_STRATEGY: "clone"
+  script:
+    - |
+      set -euo pipefail
+
+      echo "  Verificando artefactos descargados del job anterior..."
+      
+      echo " Listando artefactos generados:"
+
+      ls -lh "$DEST_RUNTIME_BASE".* 2>/dev/null || echo " No se encontraron archivos generados."
+
+      # RUNTIME_FILE=$(find . -maxdepth 1 -name "$DEST_RUNTIME_BASE.*" -print -quit)
+      RUNTIME_FILE=$(find . -maxdepth 1 \( -name "$DEST_RUNTIME_BASE.yml" -o -name "$DEST_RUNTIME_BASE.yaml" \) -print -quit)      
+      if [ -z "$RUNTIME_FILE" ]; then
+        echo " Error Crítico: No se encontró el archivo de configuración '$RUNTIME_FILE.*'"
+        exit 1
+      fi
+
+      echo " Archivo de configuración detectado: $RUNTIME_FILE"
+      
+      echo "Preparando flags de despliegue..."
+      
+      CF_FLAGS=()
+      CF_FLAGS+=(--gen2)
+      CF_FLAGS+=(--region="${REGION:-us-central1}")
+      CF_FLAGS+=(--runtime="${RUNTIME:-python312}")
+      CF_FLAGS+=(--source="${SOURCE_DIR:-.}")
+      CF_FLAGS+=(--entry-point="$ENTRY_POINT")
+      
+      echo "SERVICE_ACCOUNT_CLOUD_FUNCTION=${SERVICE_ACCOUNT_CLOUD_FUNCTION:-NO_DEFINIDO}"
+      echo "SERVICE_ACCOUNT_DEPLOY=${SERVICE_ACCOUNT_DEPLOY:-NO_DEFINIDO}"
+
+      if [[ -n "${SERVICE_ACCOUNT_CLOUD_FUNCTION:-}" ]]; then
+        CF_FLAGS+=(--service-account="$SERVICE_ACCOUNT_CLOUD_FUNCTION")
+      fi
+
+      if [[ -n "${SERVICE_ACCOUNT_DEPLOY:-}" ]]; then
+        CF_FLAGS+=(--build-service-account="projects/$PROJECT_ID/serviceAccounts/$SERVICE_ACCOUNT_DEPLOY")
+      fi
+      CF_FLAGS+=(--memory="${MEMORY:-512Mi}")
+      CF_FLAGS+=(--cpu="${CPU:-0.5}")
+      CF_FLAGS+=(--timeout="${TIMEOUT:-3s}")
+      
+      CF_FLAGS+=(--max-instances="${MAX_INSTANCES:-2}")
+      CF_FLAGS+=(--min-instances="${MIN_INSTANCES:-1}")
+      CF_FLAGS+=(--concurrency="${CONCURRENCY:-1}")
+      CF_FLAGS+=(--ingress-settings="${INGRESS_SETTINGS:-all}")
+      #CF_FLAGS+=(--update-labels="${LABELS:-env=dev}")
+
+      if [ "$CI_PIPELINE_SOURCE" == "merge_request_event" ]; then
+        TARGET_BRANCH_NAME=$CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+      elif [[ "$CI_COMMIT_REF_NAME" == "dev" || "$CI_COMMIT_REF_NAME" == "qa" || "$CI_COMMIT_REF_NAME" == "main" ]]; then
+        TARGET_BRANCH_NAME=$CI_COMMIT_REF_NAME
+      else
+        TARGET_BRANCH_NAME="dev"
+      fi
+
+      if [[ -n "$RUNTIME_FILE" && -f "$RUNTIME_FILE" ]]; then
+        echo "Usando archivo de variables de entorno desde GitLab: $RUNTIME_FILE"
+
+        if [[ -n "$TARGET_BRANCH_NAME" ]]; then
+          echo "Agregando TARGET_BRANCH_NAME='$TARGET_BRANCH_NAME' al archivo de variables."
+
+          if ! [ -z "$(tail -c 1 "$RUNTIME_FILE")" ] && [ "$(tail -c 1 "$RUNTIME_FILE")" != $'\n' ]; then
+              echo "" >> "$RUNTIME_FILE"
+          fi
+
+          printf "TARGET_BRANCH_NAME: \"%s\"\n" "$TARGET_BRANCH_NAME" >> "$RUNTIME_FILE"
+        else
+          echo "ADVERTENCIA: La variable TARGET_BRANCH_NAME no está definida. No se añadirá al archivo."
+        fi
+
+        echo "------------------------------------------------------"
+        echo "Contenido final del archivo de variables:"
+        cat "$RUNTIME_FILE"
+        echo "------------------------------------------------------"
+
+        CF_FLAGS+=(--env-vars-file="$RUNTIME_FILE")
+      else
+        echo "ADVERTENCIA: No se encontró el archivo de variables o la variable está vacía."
+        echo "Ruta recibida: $RUNTIME_FILE"
+        exit 1
+      fi
+
+      if [[ "$TRIGGER_TYPE" == "http" ]]; then
+        CF_FLAGS+=(--trigger-http)
+        
+        if [[ "${ALLOW_UNAUTH:-true}" == "true" ]]; then
+          CF_FLAGS+=(--allow-unauthenticated)
+        else
+          CF_FLAGS+=(--no-allow-unauthenticated)
+        fi
+      else
+        echo " ERROR: Tipo de trigger no soportado: '$CLEAN_TRIGGER'"
+        echo "   Se esperaba: 'http'"
+        exit 1
+      fi
+    
+      echo "Desplegando Cloud Function..."
+    
+      echo "Los parametros son:${CF_FLAGS[@]}"
+
+      echo "gcloud functions deploy $FUNCTION_NAME ${CF_FLAGS[@]} --project $PROJECT_ID --verbosity=debug"
+      gcloud functions deploy "$FUNCTION_NAME" "${CF_FLAGS[@]}" --project "$PROJECT_ID" --verbosity=debug
+  rules:
+    - !reference [.rules-standard, rules]
+#    - if: '$CI_COMMIT_REF_NAME =~ /^(main|qa|dev)$/'
+  allow_failure: false
+
+.delete-cr-service:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  script:
+    - echo "Se elimina servicio $FUNCTION_NAME"
+    - gcloud functions delete $FUNCTION_NAME --region $LOCATION --platform managed --quiet
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER

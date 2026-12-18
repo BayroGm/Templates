@@ -1,0 +1,45 @@
+{
+    "cd": [
+      {
+        "environment": "development",
+        "ci": "source-code",
+        "trigger": "push",
+        "deploy-ft": "false",
+        "branch": "main",
+        "target-branch": "qa",
+        "type": "helm",
+        "platform": "ocp",
+        "deployment-strategy": "",
+        "image": "quay.ocp.banorte.com/base/helm",
+        "clusters": [
+          {
+            "name": "dev-1",
+            "OC_NAMESPACE": "ap1023-portal-devsecops",
+            "OPENSHIFT_TOKEN": "eyJhbGciOiJSUzI1NiIsImtpZCI6Ik9Td19JNmxlbzhSTXhjM3BoYVFkdkp0YTdsREk3eFhEMW5iaGdkRFVXa0UifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJhcDEwMjMtcG9ydGFsLWRldnNlY29wcyIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VjcmV0Lm5hbWUiOiJwaXBlbGluZS10b2tlbiIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VydmljZS1hY2NvdW50Lm5hbWUiOiJwaXBlbGluZSIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VydmljZS1hY2NvdW50LnVpZCI6IjBhM2YyYjIyLTEwYWItNGE2NS05NGVmLTcwNzUwNDAxNDY2ZSIsInN1YiI6InN5c3RlbTpzZXJ2aWNlYWNjb3VudDphcDEwMjMtcG9ydGFsLWRldnNlY29wczpwaXBlbGluZSJ9.AXD9jeb0yTe1f8S2Ps0wuSMM1a9DASerfYscamqR690KhR1qgQq3e9sDGKfeqNYIs7-gxiFDHnIAc0L4uxwJZp3DpAbrdbFtNlTFRO7Ph-AQsxcBUURHEZO-nH9rmaE_TofAYoCClK_qSxaU6HbBzMNkzvG8CraG1Pob2WJtd-fZaFQ3KT4dOoLNkZXjLwGFRfb9FUYFxTDzf7XWHtgxrYupq0QtTlNGOuDtdbxgQ-gvHGjTLxdsSqC9R0AYNzP7Q_7ROGZdGAgi3dZZOkV6fy25iAFoE9EEcy7rdUj3RpBpBO37E9jlXMlmw9lPPOY5Nfk7lIziquuFHv3RLeIfPk29iPXoLt7bi2MjQXaHTD9tS4cSvr2POgyGuXf2dES-OVMJtSBoKAm39FdP5Eu1cQZyuYkX3vM4jHpq4sImIMWVnogkRwH7rNDRVKYrGNuTdmEt2s7HnSuHqNEuM4Vsj7WQb6xhMKAVQdiXZdeKLuX2CgY8OSA_r5K6jpyHy0gMOOR4uaTPoKBf5vCI1A_fxCBp402iZtmu22FbCPrakAkI8Hl56-YaB44cqFwMOmnyKQlw4UyAu8QN970txmyz8VBlQ9aPfpB1RguwyKIq0OgKfbaDmizrEWqYf6qAqimDAdhI6Zz4Z08I_a35rYaKIzZdrDsF0T1Vmt69z54dc54",
+            "OPENSHIFT_SERVER": "https://api.dev-1.gcp-ocp.banorte.com:6443"
+          }
+        ]
+      },
+      
+      {
+        "environment": "development",
+        "ci": "source-code",
+        "trigger": "push",
+        "deploy-ft": "false",
+        "branch": "dev",
+        "target-branch": "qa",
+        "type": "helm",
+        "platform": "ocp",
+        "deployment-strategy": "",
+        "image": "quay.ocp.banorte.com/base/helm",
+        "clusters": [
+          {
+            "name": "dev-1",
+            "OC_NAMESPACE": "ap1023-portal-devsecops",
+            "OPENSHIFT_TOKEN": "eyJhbGciOiJSUzI1NiIsImtpZCI6Ik9Td19JNmxlbzhSTXhjM3BoYVFkdkp0YTdsREk3eFhEMW5iaGdkRFVXa0UifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJhcDEwMjMtcG9ydGFsLWRldnNlY29wcyIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VjcmV0Lm5hbWUiOiJwaXBlbGluZS10b2tlbiIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VydmljZS1hY2NvdW50Lm5hbWUiOiJwaXBlbGluZSIsImt1YmVybmV0ZXMuaW8vc2VydmljZWFjY291bnQvc2VydmljZS1hY2NvdW50LnVpZCI6IjBhM2YyYjIyLTEwYWItNGE2NS05NGVmLTcwNzUwNDAxNDY2ZSIsInN1YiI6InN5c3RlbTpzZXJ2aWNlYWNjb3VudDphcDEwMjMtcG9ydGFsLWRldnNlY29wczpwaXBlbGluZSJ9.AXD9jeb0yTe1f8S2Ps0wuSMM1a9DASerfYscamqR690KhR1qgQq3e9sDGKfeqNYIs7-gxiFDHnIAc0L4uxwJZp3DpAbrdbFtNlTFRO7Ph-AQsxcBUURHEZO-nH9rmaE_TofAYoCClK_qSxaU6HbBzMNkzvG8CraG1Pob2WJtd-fZaFQ3KT4dOoLNkZXjLwGFRfb9FUYFxTDzf7XWHtgxrYupq0QtTlNGOuDtdbxgQ-gvHGjTLxdsSqC9R0AYNzP7Q_7ROGZdGAgi3dZZOkV6fy25iAFoE9EEcy7rdUj3RpBpBO37E9jlXMlmw9lPPOY5Nfk7lIziquuFHv3RLeIfPk29iPXoLt7bi2MjQXaHTD9tS4cSvr2POgyGuXf2dES-OVMJtSBoKAm39FdP5Eu1cQZyuYkX3vM4jHpq4sImIMWVnogkRwH7rNDRVKYrGNuTdmEt2s7HnSuHqNEuM4Vsj7WQb6xhMKAVQdiXZdeKLuX2CgY8OSA_r5K6jpyHy0gMOOR4uaTPoKBf5vCI1A_fxCBp402iZtmu22FbCPrakAkI8Hl56-YaB44cqFwMOmnyKQlw4UyAu8QN970txmyz8VBlQ9aPfpB1RguwyKIq0OgKfbaDmizrEWqYf6qAqimDAdhI6Zz4Z08I_a35rYaKIzZdrDsF0T1Vmt69z54dc54",
+            "OPENSHIFT_SERVER": "https://api.dev-1.gcp-ocp.banorte.com:6443"
+          }
+        ]
+      }
+    ]
+  }

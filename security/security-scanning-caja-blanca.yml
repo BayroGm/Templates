@@ -1,0 +1,60 @@
+stages:          # List of stages for jobs, and their order of execution
+  - build
+  - test
+  - deploy
+
+include:
+  
+  - project: 'devsecops/templates-ci'
+    ref: main
+    file: '/general/gitlab/prepare.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/default-rules.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/rules-temporal.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: "/security/checkmarx/checkmarx-anchor.yml"
+
+  - project: 'devsecops/templates-ci'
+    file: '/security/secrets/detect-secrets.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/security/check-vulnerabilities.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/security/no-scanning-dast-container.yml'
+
+yelp-secret-detection:
+    extends: .yelp-secret-detection
+    stage: test
+    rules:
+      # - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+      - !reference [.rules-feature, rules]
+
+sast-checkmarx-scan:
+    extends: .sast-checkmarx-scan
+    stage: test
+    rules:
+      # - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+      - !reference [.rules-feature, rules]
+    needs: 
+      - job: prepare
+        optional: true
+        artifacts: true
+
+sca-checkmarx-scan:
+    extends: .sca-checkmarx-scan
+    stage: test
+    rules:
+      # - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+      - !reference [.rules-feature, rules]
+    needs: 
+      - job: prepare
+        optional: true
+        artifacts: true

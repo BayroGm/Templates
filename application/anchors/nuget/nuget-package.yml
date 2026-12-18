@@ -1,0 +1,40 @@
+.build-nuget-dotnet:
+  image: mcr.microsoft.com/dotnet/sdk:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: fetch
+    # 1) Name of directory where restore and build objects are stored.
+    OBJECTS_DIRECTORY: 'obj'
+    # 2) Name of directory used for keeping restored dependencies.
+    NUGET_PACKAGES_DIRECTORY: '.nuget'
+    # 3) A relative path to the source code from project repository root.
+    # NOTE: Please edit this path so it matches the structure of your project!
+    SOURCE_CODE_PATH: '*/*/'
+  script: 
+    - echo "PATH_SOLUTION $PATH_SOLUTION NUGET_PACKAGES_DIRECTORY $NUGET_PACKAGES_DIRECTORY PLATFORM $PLATFORM"
+    - if [ -z ${PATH_SOLUTION}]; then
+    
+    - echo "Path source code $SOURCE_CODE_PATH";
+    - dotnet restore --packages $NUGET_PACKAGES_DIRECTORY 
+    - dotnet build   --no-restore  -c Release -o app/build
+    - dotnet publish --no-restore  -c Release -o app/publish 2> /dev/null || echo -e " Error al publish"
+    
+    - else
+    
+    - ls -lstrah
+    - echo "Path source code $SOURCE_CODE_PATH solution $PATH_SOLUTION"; 
+    - dotnet restore $PATH_SOLUTION
+    - dotnet build   $PATH_SOLUTION --no-restore -c Release -o app/build
+    - dotnet publish $PATH_SOLUTION --no-restore -c Release -o app/publish 2> /dev/null || echo -e " Error al publish"
+    
+    - fi;
+  artifacts:
+    paths:
+        - $CI_PROJECT_DIR/app
+    expire_in: 180 days
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: true
+  allow_failure: false

@@ -1,0 +1,190 @@
+.upload-gcp:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  #image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  # variables:
+    # DOCKER_DRIVER: overlay2
+    # LOCATION: us-central1
+    # PROJECT_ID: bnt-lakehouse-anlt-pro
+    # REPOSITORY: vertex-ai-docker
+    # IMAGE: superv-training-aft
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  before_script: 
+    - |
+      # Identificacion de imagen de job
+      if [[ $CI_JOB_IMAGE == *"podman"* || $CI_JOB_IMAGE == *"buildah"* || $CI_JOB_IMAGE == *"docker"* ]]; then
+        echo "Job para manipulación de imagenes de contenedor en GCP"
+        export CLOUD_SERVICE_AUTHENTICATION=registry
+        export PACKAGE_MANAGER=dnf
+      elif [[ $CI_JOB_IMAGE == *"gcloud"* || $CI_JOB_IMAGE == *"alpine"* ]]; then
+        echo "Imagen base gcloud sdk alpine"
+        export PACKAGE_MANAGER=apk
+      fi
+    - |
+      echo "validando SA ..."
+      if [[ ! -z ${CYBERARK_URL_SA} ]]; then
+        if [[ $PACKAGE_MANAGER == "dnf" ]]; then
+          echo "Instalación de jq con dnf"
+          dnf -y update 2> /dev/null || echo "Error al hacer update";
+          dnf -y install jq 2> /dev/null || echo "Error al instalar jq";
+          dnf clean all 2> /dev/null || echo "Error al hacer clean";
+          echo "Obteniendo SA CyberArk"
+          curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_URL_SA" -k | jq -r '.Content' > service_account.json
+          echo "SA obtenida"
+        elif [[ $PACKAGE_MANAGER == "apk" ]]; then
+          echo "Instalación de jq con apk"
+          apk add --no-cache jq
+          curl --request GET -H "Content-Type:application/json" "$CYBERARK_URL_SA" -k | jq -r '.Content' > service_account.json
+        fi
+        echo "Service account obtenida a través de API"
+        GCP_SA_JSON="service_account.json"
+      else
+        echo "Service account obtenida a través de Var Gitlab"
+        GCP_SA_JSON=${!NAME_VAR_SA}
+      fi
+    # - |
+    #   echo "validando SA ..."
+    #   if [[ ! -z ${CYBERARK_URL_SA} ]]; then
+    #     dnf -y update 2> /dev/null || echo "Error al hacer update";
+    #     dnf -y install jq 2> /dev/null || echo "Error al instalar jq";
+    #     dnf clean all 2> /dev/null || echo "Error al hacer clean";
+    #     echo "Service account obtenida a través de API"
+    #     curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_URL_SA" -k | jq -r '.Content' > service_account.json
+    #     GCP_SA_JSON="service_account.json"
+    #   else
+    #     echo "Service account obtenida a través de Var Gitlab"
+    #     GCP_SA_JSON=${!NAME_VAR_SA}
+    #   fi
+    # - GCP_SA_JSON=${!NAME_VAR_SA}
+    - |
+      if [[ $PUSH_ARTIFACT == "archive" || $PUSH_ARTIFACT == "bq" ]]; then
+        # Login a artifact registry 
+        gcloud auth activate-service-account --key-file=$GCP_SA_JSON
+        gcloud auth list
+      else
+        # Login a registry productivo de banorte para hacer pull
+        podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY" || echo "Error login quay $QUAY_REGISTRY";
+        podman pull $CI_REGISTRY_IMAG_QUAY --tls-verify=false
+        # Login a artifact registry de GCP
+        podman login --username _json_key --password-stdin https://${LOCATION}-docker.pkg.dev < $GCP_SA_JSON
+      fi
+
+
+    # # Login a registry productivo de banorte para hacer pull
+    # - podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY" || echo "Error login quay $QUAY_REGISTRY";
+    # - podman pull $CI_REGISTRY_IMAG_QUAY
+    # # Login a artifact registry de GCP
+    # - GCP_SA_JSON=${!NAME_VAR_SA}
+    # - podman login --username _json_key --password-stdin https://${LOCATION}-docker.pkg.dev < $GCP_SA_JSON
+  script:
+
+    - |
+      if [[ $PUSH_ARTIFACT == "archive" ]]; then
+
+        # gsutil cp $STORAGE_DIR_LOCAL $STORAGE_DIR_GCP
+        # gcloud composer environments run $PROJECT_ID_COMPOSER --project=${PROJECT_ID} --location ${LOCATION} dags trigger -- example_dag_schedule
+        # gcloud composer environments list --project=${PROJECT_ID} --locations=${LOCATION}
+      
+        # Subir todos los archivos de la carpeta
+        if [[ $TYPE_OF_COPY == "all-files" ]]; then
+            # Opción para subir todos los archivos
+            echo "Subiendo todos los archivos de $STORAGE_DIR_LOCAL a $STORAGE_DIR_GCP"
+            gsutil -m cp -r "$STORAGE_DIR_LOCAL/*" "$STORAGE_DIR_GCP"
+            if [ $? -eq 0 ]; then
+                echo "Subida de todos los archivos exitosa."
+            else
+                echo "Error al subir todos los archivos."
+            fi
+        elif [[ $TYPE_OF_COPY == "extension" ]]; then
+            # Convertir las extensiones de la variable a un array
+            IFS=',' read -r -a EXTENSIONS_ARRAY <<< "$EXTENSIONS"
+
+            # Subir archivos con extensiones específicas
+            for extension in "${EXTENSIONS_ARRAY[@]}"; do
+                echo "Subiendo archivos con extensión $extension de $STORAGE_DIR_LOCAL a $STORAGE_DIR_GCP"
+                gsutil -m cp -r "$STORAGE_DIR_LOCAL/$extension" "$STORAGE_DIR_GCP"
+                if [ $? -eq 0 ]; then
+                    echo "Subida de archivos con extensión $extension exitosa."
+                else
+                    echo "Error al subir archivos con extensión $extension."
+                fi
+            done
+
+        elif [[ $TYPE_OF_COPY = "file" ]]; then
+            # Subir archivo específico si se ha definido
+            echo "Subiendo archivo específico: $STORAGE_DIR_LOCAL a $STORAGE_DIR_GCP"
+            gsutil cp $STORAGE_DIR_LOCAL $STORAGE_DIR_GCP
+            if [ $? -eq 0 ]; then
+                echo "Subida exitosa del archivo específico."
+            else
+                echo "Error al subir el archivo específico."
+            fi
+        fi
+
+        echo "Listar bucket GCP"
+        gsutil ls -l $STORAGE_DIR_GCP
+
+      elif [[ $PUSH_ARTIFACT == "bq" ]]; then
+        bq query --use_legacy_sql=false < $STORAGE_DIR_LOCAL
+      else
+
+        if [[ $CI_COMMIT_BRANCH == "dev" ]]; then
+          TAG_VERSION_NUEVA=development
+        fi;
+
+        if [[ $CI_COMMIT_BRANCH == "qa" ]]; then
+          TAG_VERSION_PREVIA=development
+          TAG_VERSION_NUEVA=staging
+        fi;
+
+        if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+          TAG_VERSION_PREVIA=staging
+          TAG_VERSION_NUEVA=release
+        fi;
+
+
+        echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}"
+        podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}
+        podman images
+        podman push --tls-verify=false ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}
+
+        if [[ $CI_COMMIT_BRANCH == "main" && $LATEST_IMAGE == "true" ]]; then
+          echo "Deploy versión LATEST"
+          echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+          podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest
+          podman images
+          podman push --tls-verify=false ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest
+        fi;
+
+      fi
+
+    # - >
+    #   if [ -z "$CI_COMMIT_TAG" ]; then
+    #     TAG=develop-$CI_COMMIT_SHORT_SHA
+    #   else
+    #     TAG=$CI_COMMIT_TAG
+    #   fi
+    # - echo $TAG
+    # - podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE}:${TAG}
+    # - podman images
+    # - podman push --tls-verify=false ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${IMAGE}:${TAG}
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+
+
+
+
+

@@ -1,0 +1,217 @@
+stages:
+
+  - build
+  - test
+  - deploy
+
+include:
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/auditoria.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/nota-merge-request.yml'
+  
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/prepare.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/default-rules.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: /general/gitlab/rules-temporal.yml
+
+  - project: devsecops/templates-ci
+    file: 
+      - /security/appscan/dast_remote.yml
+      - /security/appscan/dast.yml
+      - /security/clair/clair.yml
+      - /security/checkmarx/checkmarx.yml
+      - /security/secrets/detect-secrets.yml
+      - /security/check-vulnerabilities.yml
+      - /security/check-vulnerabilities-dast.yml
+
+
+
+variables:
+  IMAGE_QUAY_PREVIO: $REGISTRY_QUAY/$QUAY_PROJECT/$APP:$TAG_IMAGE
+  IMAGE_QUAY_RELEASE: $REGISTRY_QUAY/$QUAY_PROJECT/$APP:$TAG_IMAGE
+
+unit-test:
+  stage: build
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  tags:
+    - $RUNNER_DOCKER
+  script:
+    - echo "Hola mundo"
+
+.push_image: &push_image
+  variables:
+    GIT_STRATEGY: clone
+    STORAGE_DRIVER: vfs
+    BUILDAH_FORMAT: oci
+    BUILDAH_ISOLATION: chroot
+  image: $PODMAN_IMAGE
+  tags:
+    - $RUNNER_DOCKER
+  script:
+    # Está línea estaba para la conexión al Repositorio de Open shift.- podman login -u pipeline -p "$PASSWORD_P" $REGISTRY_P
+    - buildah pull --tls-verify=false $BASE_IMAGE_PYTHON
+    - buildah tag $BASE_IMAGE_PYTHON base-image-python
+    - buildah rmi $BASE_IMAGE_PYTHON
+    - buildah login --tls-verify=false -u $USER_QUAY_APPLICATION -p $ACCOUNTTOKEN_QUAY_APPLICATION $REGISTRY_QUAY
+    - buildah bud --tls-verify=false --no-cache -t ${IMAGE_QUAY_PREVIO} .
+    - buildah push --tls-verify=false ${IMAGE_QUAY_PREVIO}
+    - buildah rmi ${IMAGE_QUAY_PREVIO}
+
+.deploy: &deploy
+  variables:
+    GIT_STRATEGY: clone
+  image: $OSECLI_IMAGE
+  tags:
+    - $RUNNER_DOCKER
+  before_script:
+    - oc login --token=${TOKEN_OC} --server=${SERVER_OC} --insecure-skip-tls-verify
+    - oc project $PROJECT_NAME
+  script:
+    - oc delete all -l app=$APP
+    ##- oc get services ${APP} 2> /dev/null || oc new-app --name=${APP} --docker-image=$IMAGE
+    ###- oc get services ${APP} 2> /dev/null || sed -i -e "s;__APPNAME__;${APP};g" -e "s;__IMAGE__;$IMAGE;g" deploy/virtualserv.yml
+    - sed -i -e "s;__APPNAME__;$APP;g" -e "s;__IMAGE__;${IMAGE_QUAY_PREVIO};g" deploy/virtualserv.yml
+    - oc get services $APP 2> /dev/null || oc apply -f deploy/virtualserv.yml
+    
+
+Push Dev:
+  <<: *push_image
+  stage: build
+  #Las variables se pasaron a la sección CI/CD#
+  #variables:
+    #PASSWORD_P: $ACCOUNTTOKENDEV
+    #REGISTRY_P: $REGISTRYDEV
+    #REGISTRY_Quay: quay.ocp.banorte.com
+    #PASSWORD_Quay: ?
+    #BASE_IMAGE_PYTHON: quay.ocp.banorte.com/base/ap0162-mca-analitica/python-38:1.0
+  only:
+    - dev
+  
+Deploy Dev:
+  <<: *deploy
+  stage: deploy
+  #Las variables se pasaron a la sección CI/CD#
+  variables:
+    GIT_STRATEGY: clone
+    TOKEN_OC: $ACCOUNTTOKENDEV
+    SERVER_OC: $SERVEROCDEV
+    #IMAGE: $REGISTRYDEV/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+  only:
+    - dev
+
+Push QA-1:
+  <<: *push_image
+  stage: build
+  when: manual
+  #variables:
+    #GIT_STRATEGY: clone
+    #TAG_IMAGE: $REGISTRYQA1/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+    #PASSWORD_P: $ACCOUNTTOKENQA1
+    #REGISTRY_P: $REGISTRYQA1
+    #REGISTRY_Quay: quay.ocp.banorte.com
+    #PASSWORD_Quay: ODRQSX82XQ8Q3U55MJEMTPUY4EZB64F53RI4ON9BH5B30O1GNQXSIYZ5IIQHU7RC
+    #BASE_IMAGE_PYTHON: quay.ocp.banorte.com/base/ap0162-mca-analitica/python-38:1.0
+  only:
+    - qa
+
+Deploy QA-1:
+  <<: *deploy
+  stage: deploy
+  when: manual
+  variables:
+    GIT_STRATEGY: clone
+    TOKEN_OC: $ACCOUNTTOKENQA1
+    SERVER_OC: $SERVEROCQA1
+    #IMAGE: $REGISTRYQA1/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+  only:
+    - qa
+
+Push QA-2:
+  <<: *push_image
+  stage: build
+  when: manual
+  #variables:
+    #GIT_STRATEGY: clone
+    #TOKEN_OC: $ACCOUNTTOKENQA2
+    #SERVER_OC: $SERVEROCQA2
+    #TAG_IMAGE: $REGISTRYQA2/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+    #PASSWORD_P: $ACCOUNTTOKENQA2
+    #REGISTRY_P: $REGISTRYQA2
+    #REGISTRY_Quay: quay.ocp.banorte.com
+    #PASSWORD_Quay: ODRQSX82XQ8Q3U55MJEMTPUY4EZB64F53RI4ON9BH5B30O1GNQXSIYZ5IIQHU7RC
+    #BASE_IMAGE_PYTHON: quay.ocp.banorte.com/base/ap0162-mca-analitica/python-38:1.0
+  only:
+    - qa
+
+Deploy QA-2:
+  <<: *deploy
+  stage: deploy
+  when: manual
+  variables:
+    GIT_STRATEGY: clone
+    TOKEN_OC: $ACCOUNTTOKENQA2
+    SERVER_OC: $SERVEROCQA2
+    #TOKEN_OC: $ACCOUNTTOKENQA2
+    #SERVER_OC: $SERVEROCQA2
+    #IMAGE: $REGISTRYQA2/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+  only:
+    - qa
+
+Push Prd4:
+  <<: *push_image
+  stage: build
+  when: manual
+  #variables:
+    #TAG_IMAGE: $REGISTRYPROD4/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+    #PASSWORD_P: $ACCOUNTTOKENPROD4
+    #REGISTRY_P: $REGISTRYPROD4
+    #REGISTRY_Quay: quay.ocp.banorte.com
+    #PASSWORD_Quay: ODRQSX82XQ8Q3U55MJEMTPUY4EZB64F53RI4ON9BH5B30O1GNQXSIYZ5IIQHU7RC
+    #BASE_IMAGE_PYTHON: quay.ocp.banorte.com/base/ap0162-mca-analitica/python-38:1.0
+  only:
+    - main
+
+Deploy Prd4:
+  <<: *deploy
+  stage: deploy
+  when: manual
+  variables:
+    GIT_STRATEGY: clone
+    TOKEN_OC: $ACCOUNTTOKENPROD4
+    SERVER_OC: $SERVEROCPROD4
+    #IMAGE: $REGISTRYPROD4/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+  only:
+    - main
+
+Push Prd5:
+  <<: *push_image
+  stage: build
+  when: manual
+  #variables:
+    #TAG_IMAGE: $REGISTRYPROD5/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+    #PASSWORD_P: $ACCOUNTTOKENPROD5
+    #REGISTRY_P: $REGISTRYPROD5
+    #REGISTRY_Quay: quay.ocp.banorte.com
+    #PASSWORD_Quay: ODRQSX82XQ8Q3U55MJEMTPUY4EZB64F53RI4ON9BH5B30O1GNQXSIYZ5IIQHU7RC
+    #BASE_IMAGE_PYTHON: quay.ocp.banorte.com/base/ap0162-mca-analitica/python-38:1.0
+  only:
+    - main
+
+Deploy Prd5:
+  <<: *deploy
+  stage: deploy
+  when: manual
+  variables:
+    GIT_STRATEGY: clone
+    TOKEN_OC: $ACCOUNTTOKENPROD5
+    SERVER_OC: $SERVEROCPROD5
+    #IMAGE: $REGISTRYPROD5/${PROJECT_NAME}/${APP}:${CI_COMMIT_SHA}
+  only:
+    - main
+

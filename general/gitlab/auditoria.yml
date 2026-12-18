@@ -1,0 +1,39 @@
+
+
+audit:
+   stage: deploy
+   image:
+      name: quay.ocp.banorte.com/base/jq-git-oc:latest
+   variables: 
+      aud_project: $CI_PROJECT_ID
+      aud_merge: $CI_MERGE_REQUEST_IID
+      aud_report: $CI_PROJECT_NAME
+      aud_url : '$CI_API_V4_URL/projects/$aud_project/merge_requests/?iids[]=$aud_merge'
+
+      #TODO Complementar convertir json a html.
+      aud_url_commit: "$CI_API_V4_URL/projects/357/repository/commits/6761f77b47e12bf39b087a2e0c43828bebc8ba9a"
+   script: |
+      echo 'aud_project' $CI_PROJECT_ID
+
+      echo 'aud_merge' $CI_MERGE_REQUEST_IID
+      echo 'CI_MERGE_REQUEST_ID' $CI_MERGE_REQUEST_ID
+      echo 'CI_MERGE_REQUEST_PROJECT_ID' $CI_MERGE_REQUEST_PROJECT_ID
+
+      echo 'aud_report' $CI_PROJECT_NAME
+      echo 'aud_url' $aud_url
+
+      curl -H 'Accept: application/json' -H 'Content-Type: application/json' --header "PRIVATE-TOKEN:$ACCESS_TOKEN" $aud_url -k
+
+      echo 'Generate file json:'
+      curl -H 'Accept: application/json' -H 'Content-Type: application/json' --header "PRIVATE-TOKEN:$ACCESS_TOKEN" $aud_url -k > $aud_report.json 
+
+      echo 'Download el artifactory...'
+   tags:
+      - $RUNNER_DOCKER 
+   artifacts:
+      when: always
+      # expire_in: 24h
+      paths:
+         - $aud_report.json
+   rules:
+      - !reference [.rules-production, rules]

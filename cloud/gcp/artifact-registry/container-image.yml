@@ -1,0 +1,69 @@
+.push-image-gcp:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  #image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: push-image
+      artifacts: true
+      optional: true
+    - job: release
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: false
+      optional: true
+    - job: push-cuarentena-prod
+      artifacts: true
+      optional: true
+    - pipeline: $PARENT_PIPELINE_ID
+      job: Assembling
+  script:
+
+    - |
+      if [[ $CI_COMMIT_BRANCH == "dev" ]]; then
+        TAG_VERSION_NUEVA=development
+      fi;
+
+      if [[ $CI_COMMIT_BRANCH == "qa" ]]; then
+        TAG_VERSION_PREVIA=development
+        TAG_VERSION_NUEVA=staging
+      fi;
+
+      if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+        TAG_VERSION_PREVIA=staging
+        TAG_VERSION_NUEVA=release
+      fi;
+
+      echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}"
+      IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}"
+      echo "IMAGE_GCP=$IMAGE_GCP" >>build.env
+      # podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}
+      podman image tag $CI_REGISTRY_IMAG_QUAY $IMAGE_GCP
+      podman images
+      podman push --tls-verify=false ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:${LAST_VERSION}-${TAG_VERSION_NUEVA}
+
+      if [[ $CI_COMMIT_BRANCH == "main" && $LATEST_IMAGE == "true" ]]; then
+        echo "Deploy versión LATEST"
+        echo "IMAGE ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+        IMAGE_GCP="${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest"
+        echo "IMAGE_GCP=$IMAGE_GCP" >>build.env
+        # podman image tag $CI_REGISTRY_IMAG_QUAY ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest
+        podman image tag $CI_REGISTRY_IMAG_QUAY $IMAGE_GCP
+        podman images
+        podman push --tls-verify=false ${LOCATION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/${CI_PROJECT_NAME}:latest
+      fi;
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  artifacts:
+    reports:
+      dotenv: build.env
+  tags:
+    - $RUNNER_DOCKER

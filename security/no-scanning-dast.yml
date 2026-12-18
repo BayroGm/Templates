@@ -1,0 +1,15 @@
+no-scanning:
+  stage: test
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  script:
+    - curl -o  gl-dast-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fdast.json/raw?ref=main"
+    - ls -lstrah
+  artifacts:
+    when: always
+    reports:
+      dast: gl-dast-report.json
+    paths:   
+      - gl-dast-report.json
+  tags: 
+    - $RUNNER_DOCKER

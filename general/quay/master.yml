@@ -1,0 +1,11 @@
+#
+# https://access.redhat.com/documentation/en-us/red_hat_quay/3/html/manage_red_hat_quay/quay-troubleshooting-guides
+# Esto aplica para generar los push necesarios para microservicios, donde si existe una imagen imutable
+include:
+  # Credenciales de quay
+  - local: /general/quay/credentials.yml
+  - local: /general/podman/push-image-anchor.yml
+  # Scripts, con reglas para cada ambiente
+  # - local: '/general/quay/environments/push-release.yml'  
+  # - local: '/general/quay/environments/push-snapshot.yml'  
+  # - local: '/general/quay/environments/push-staging.yml'  

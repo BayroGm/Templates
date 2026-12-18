@@ -1,0 +1,101 @@
+
+.conv-agents:
+  stage: deploy
+  image: 
+    name: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  script:
+    - apk add --no-cache zip
+    # - echo "Instalando componente beta de gcloud..."
+    # - gcloud components install beta --quiet
+
+    - echo "Obtención de variables de ambiente $CI_COMMIT_BRANCH"
+    - echo "Obtención de Safetty settings"
+    - |
+      curl -o $CONV_AGENTS_GIT_DIR/$CONV_AGENTS_SAFETY_SETTINGS_DIR/$CONV_AGENTS_SAFETY_SETTINGS_FILE -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$CI_COMMIT_BRANCH%2F$CONV_AGENTS_SAFETY_SETTINGS_DIR%2F$CONV_AGENTS_SAFETY_SETTINGS_FILE/raw?ref=main"
+    - ls -lstrah "./${CONV_AGENTS_GIT_DIR}/${CONV_AGENTS_SAFETY_SETTINGS_DIR}" 
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):safety_settings[collapsed=true]\r\e[0Kconv-agents-safety-settings "
+      cat ${CONV_AGENTS_GIT_DIR}/${CONV_AGENTS_SAFETY_SETTINGS_DIR}/${CONV_AGENTS_SAFETY_SETTINGS_FILE}
+      echo -e "\e[0Ksection_end:$(date +%s):safety_settings\r\e[0K"
+    - echo "---------------------------------------------------"
+    - echo "Obtención de Webhook configs"
+    - |
+      curl -o $CONV_AGENTS_GIT_DIR/$CONV_AGENTS_WEBHOOK_SETTINGS_DIR/$CONV_AGENTS_WEBHOOK_SETTINGS_FILE -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$CI_COMMIT_BRANCH%2F$CONV_AGENTS_WEBHOOK_SETTINGS_DIR%2F$CONV_AGENTS_WEBHOOK_SETTINGS_FILE/raw?ref=main"
+    - ls -lstrah "./${CONV_AGENTS_GIT_DIR}/${CONV_AGENTS_WEBHOOK_SETTINGS_DIR}" 
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):webhook_settings[collapsed=true]\r\e[0Kconv-agents-webhook-settings "
+      cat ${CONV_AGENTS_GIT_DIR}/${CONV_AGENTS_WEBHOOK_SETTINGS_DIR}/${CONV_AGENTS_WEBHOOK_SETTINGS_FILE}
+      echo -e "\e[0Ksection_end:$(date +%s):webhook_settings\r\e[0K"
+    - echo "---------------------------------------------------"
+
+    - echo "Restore de Agente conversacional con ID $DIALOGFLOW_CX_AGENT_ID"
+    - echo "---------------------------------------------------"
+
+    - echo "Empaquetamiento de agente"  
+    - zip -r $CONV_AGENTS_GIT_DIR.zip $CONV_AGENTS_GIT_DIR/
+    - ls -lstrah
+    - echo "Carga de ZIP a bucket CS $STORAGE_DIR_GCP/$CONV_AGENTS_GIT_DIR.zip"
+    - gsutil cp $CONV_AGENTS_GIT_DIR.zip $STORAGE_DIR_GCP/$CONV_AGENTS_GIT_DIR.zip
+    - |
+      if [ $? -eq 0 ]; then
+          echo "Subida exitosa del ZIP del agente."
+      else
+          echo "Error al subir el ZIP del agente."
+      fi
+
+    - echo "Restablecer agente conversacional definido en $CONV_AGENTS_GIT_DIR y valores de $CI_COMMIT_BRANCH"
+    # - |
+    #   CMD="gcloud beta dialogflow cx agents restore \
+    #     --agent=$DIALOGFLOW_CX_AGENT_ID \
+    #     --location=$LOCATION \
+    #     --input=$CONV_AGENTS_GIT_DIR.zip"
+    # - echo "CMD = $CMD"
+    # - eval $CMD
+    - |
+      curl -X POST \
+        -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+        -H "Content-Type: application/json" \
+        "https://us-central1-dialogflow.googleapis.com/v3/projects/$PROJECT_ID/locations/$LOCATION/agents/$DIALOGFLOW_CX_AGENT_ID:restore" \
+        -d "{
+          \"agentUri\": \"$STORAGE_DIR_GCP/$CONV_AGENTS_GIT_DIR.zip\"
+        }"
+    # - |
+    #   EXISTING_AGENT=$(gcloud dialogflow cx agents list \
+    #     --location="$LOCATION" \
+    #     --project="$PROJECT_ID" \
+    #     --format="value(name)" | grep "$DIALOGFLOW_CX_AGENT_ID")
+
+    #   if [ -z "$EXISTING_AGENT" ]; then
+    #     echo "⚠️ Agente no existe. Creando nuevo agente..."
+    #     gcloud dialogflow cx agents create \
+    #       --display-name="Agente Conversacional" \
+    #       --default-language-code="es" \
+    #       --time-zone="America/Mexico_City" \
+    #       --location="$LOCATION" \
+    #       --project="$PROJECT_ID"
+    #   else
+    #     echo "✅ Agente ya existe: $EXISTING_AGENT"
+    #   fi
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    paths:   
+        - "*.json"
+
+
+
+

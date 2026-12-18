@@ -1,0 +1,116 @@
+envs-vars:
+  stage: build
+  image:
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+
+  variables:
+    CI_PATTERN: "ci.*.env"
+    RUNTIME_PATTERN: "environments/runtime.*.*"
+    DEST_RUNTIME_NAME: "function_config.json"
+
+  script:
+    - |
+      set -euo pipefail
+
+      echo "--- Procesando archivos para la rama: $CI_COMMIT_REF_NAME ---"
+
+      # Normalizar rama por si contiene "/"
+      SAFE_REF=${CI_COMMIT_REF_NAME//\//-}
+
+      CI_TARGET="${CI_PATTERN/\*/$SAFE_REF}"
+      RUNTIME_TARGET=$(ls ${RUNTIME_PATTERN/\*/$SAFE_REF} 2>/dev/null | head -n 1 || true)
+
+      echo "CI_TARGET: $CI_TARGET"
+      echo "RUNTIME_TARGET: ${RUNTIME_TARGET:-<no-detectado>}"
+
+      # Descarga un archivo de un proyecto/rama y regresa el HTTP code
+      # $1 = ID del proyecto | $2 = rama | $3 = ruta del archivo (con / codificado como %2F)
+      fetch_env() {
+        curl -k -s -o pipeline_vars.env -w "%{http_code}" \
+          -H "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+          "$CI_API_V4_URL/projects/$1/repository/files/$3/raw?ref=$2" || true
+      }
+
+      # ============================================================
+      # 1. Buscar en el repositorio actual: environments/ci.<rama>.env
+      # ============================================================
+      echo "Buscando environments/$CI_TARGET en repositorio actual..."
+      HTTP_CODE=$(fetch_env "$CI_PROJECT_ID" "$SAFE_REF" "environments%2F$CI_TARGET")
+      echo "HTTP_CODE repo actual: $HTTP_CODE"
+
+      # ============================================================
+      # 2. Si no existe, buscar en el repo env_vars del mismo grupo
+      #    Ruta: <nombre-del-proyecto>/ci.<rama>.env
+      # ============================================================
+      if [ "$HTTP_CODE" != "200" ]; then
+        echo "No encontrado en repo actual. Buscando env_vars en: $CI_PROJECT_NAMESPACE"
+
+        ENV_VARS_PROJECT_ENCODED=$(printf '%s' "$CI_PROJECT_NAMESPACE/env_vars" | jq -sRr @uri)
+
+        ENV_VARS_PROJECT_INFO=$(curl -k -s \
+          -H "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+          "$CI_API_V4_URL/projects/$ENV_VARS_PROJECT_ENCODED")
+
+        ENV_VARS_PROJECT_ID=$(echo "$ENV_VARS_PROJECT_INFO" | jq -r '.id // empty')
+        ENV_VARS_DEFAULT_BRANCH=$(echo "$ENV_VARS_PROJECT_INFO" | jq -r '.default_branch // empty')
+
+        if [ -z "$ENV_VARS_PROJECT_ID" ]; then
+          echo "No existe repo env_vars en $CI_PROJECT_NAMESPACE (o el token no tiene acceso)"
+          HTTP_CODE="404"
+        else
+          echo "Repo env_vars encontrado. Project ID: $ENV_VARS_PROJECT_ID"
+
+          ENV_VARS_FILE="$CI_PROJECT_NAME%2F$CI_TARGET"
+          echo "Buscando $CI_PROJECT_NAME/$CI_TARGET en env_vars..."
+
+          # 3. Misma rama
+          HTTP_CODE=$(fetch_env "$ENV_VARS_PROJECT_ID" "$SAFE_REF" "$ENV_VARS_FILE")
+          echo "HTTP_CODE env_vars/$SAFE_REF: $HTTP_CODE"
+
+          # 4. Default branch de env_vars
+          if [ "$HTTP_CODE" != "200" ] && [ -n "$ENV_VARS_DEFAULT_BRANCH" ]; then
+            echo "Intentando default branch: $ENV_VARS_DEFAULT_BRANCH"
+            HTTP_CODE=$(fetch_env "$ENV_VARS_PROJECT_ID" "$ENV_VARS_DEFAULT_BRANCH" "$ENV_VARS_FILE")
+            echo "HTTP_CODE env_vars/$ENV_VARS_DEFAULT_BRANCH: $HTTP_CODE"
+          fi
+        fi
+      else
+        echo "Archivo encontrado en el repositorio actual."
+      fi
+
+      # ============================================================
+      # 5. Si no se encontró en ningún lado
+      # ============================================================
+      if [ "$HTTP_CODE" != "200" ]; then
+        echo "No se encontró $CI_TARGET (HTTP $HTTP_CODE). No aplica."
+        echo "NO_APLICA=true" > pipeline_vars.env
+      else
+        echo "Archivo de variables encontrado."
+      fi
+
+      # ============================================================
+      # Runtime Vars -> function_config.json
+      # ============================================================
+      if [ -n "${RUNTIME_TARGET:-}" ] && [ -f "$RUNTIME_TARGET" ]; then
+        cp "$RUNTIME_TARGET" "$DEST_RUNTIME_NAME"
+        echo "Runtime Vars movidas a: $DEST_RUNTIME_NAME (desde $RUNTIME_TARGET)"
+      else
+        echo "No se detectó runtime; generando '{}' en '$DEST_RUNTIME_NAME'."
+        echo '{}' > "$DEST_RUNTIME_NAME"
+      fi
+
+      echo "===== Variables que se enviarán a prepare ====="
+      cat pipeline_vars.env
+
+      echo "Preparación finalizada."
+
+  artifacts:
+    reports:
+      dotenv: pipeline_vars.env
+    paths:
+      - pipeline_vars.env
+      - "$DEST_RUNTIME_NAME"
+    expire_in: never
+
+  tags:
+    - $RUNNER_DOCKER

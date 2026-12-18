@@ -1,0 +1,42 @@
+  include:
+    - local: 'templates/context-setup.yml'
+
+  prepare-config-context:
+    extends: .prepare-config-context
+    tags:
+      - $RUNNER_DEPLOY
+
+
+  .workflow:
+    stage: workflow
+    image:
+      name: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+      pull_policy: always
+    needs: ["prepare-config-context"]
+    tags:
+      - $RUNNER_DEPLOY
+
+    variables:
+      GIT_STRATEGY: clone
+    script:
+      - |
+
+        echo "Verificando configuración..."
+
+        RUNTIME_FILE=$(find . -maxdepth 1 \( -name "$DEST_RUNTIME_BASE.yml" -o -name "$DEST_RUNTIME_BASE.yaml" \) -print -quit)
+
+        if [ -f "$RUNTIME_FILE" ]; then
+          echo "Archivo de configuración encontrado:"
+          cat "$RUNTIME_FILE"
+        fi
+        echo "WORKFLOW_NAME=$WORKFLOW_NAME"
+        echo "WORKFLOW_FILE=$WORKFLOW_FILE"
+        echo "PROJECT_ID=$PROJECT_ID"
+        echo "REGION=$REGION"
+        gcloud workflows deploy "$WORKFLOW_NAME" \
+          --source="$WORKFLOW_FILE" \
+          --location="$REGION" \
+          --project="$PROJECT_ID"
+
+    rules:
+      - !reference [.rules-standard, rules]

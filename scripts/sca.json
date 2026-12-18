@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "schema": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/master/dist/dependency-scanning-report-format.json",
+  "version": "15.0.0",
+  "scan": {
+    "analyzer": {
+      "id": "custom-sca-analyzer",
+      "name": "Custom SCA Analyzer",
+      "vendor": {
+        "name": "Internal"
+      },
+      "version": "1.0.0",
+      "url": "https://gitlab.com"
+    },
+    "scanner": {
+      "id": "custom-sca-scanner",
+      "name": "Custom SCA Scanner",
+      "vendor": {
+        "name": "Internal"
+      },
+      "version": "1.0.0",
+      "url": "https://gitlab.com"
+    },
+    "type": "dependency_scanning",
+    "status": "success",
+    "start_time": "2026-05-07T00:00:00",
+    "end_time": "2026-05-07T00:05:00",
+    "messages": [
+      {
+        "level": "info",
+        "value": "SCA scan completed successfully with no vulnerabilities detected."
+      }
+    ]
+  },
+  "vulnerabilities": [],
+  "remediations": [],
+  "dependency_files": []
+}

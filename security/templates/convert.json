@@ -1,0 +1,176 @@
+{
+    "version": "15.0.1",
+    "scan": {
+        "scanner": {
+            "id": "quay",
+            "name": "Container Scanning",
+            "version": "3.2.0",
+            "vendor": {
+                "name": "quay.io"
+            },
+            "url": "https://github.com/quay/quay"
+        },
+        "analyzer": {
+            "id": "clair",
+            "name": "Container Scanning",
+            "version": "3.0",
+            "vendor": {
+                "name": "Clair"
+            },
+            "url": "https://github.com/quay/clair"
+        },
+        "scanned_resources": "",
+        "type": "container_scanning",
+        "start_time": "2025-06-12T22:04:03",
+        "end_time": "2025-06-12T22:04:03",
+        "status": "success"
+    },
+    "vulnerabilities": [
+        {
+            "id": "RHSA-2025:8655: glibc security update (Moderate)",
+            "category": "container_scanning",
+            "name": "RHSA-2025:8655: glibc security update (Moderate)",
+            "message": "RHSA-2025:8655: glibc security update (Moderate)",
+            "description": "The glibc packages provide the standard C libraries (libc), POSIX thread libraries (libpthread), standard math libraries (libm), and the name service cache daemon (nscd) used by multiple programs on the system. Without these libraries, the Linux system cannot function correctly.\n\nSecurity Fix(es):\n\n* glibc: static setuid binary dlopen may incorrectly search LD_LIBRARY_PATH (CVE-2025-4802)\n\nFor more details about the security issue(s), including the impact, a CVSS score, acknowledgments, and other related information, refer to the CVE page(s) listed in the References section.",
+            "cve": "",
+            "severity": "Medium",
+            "confidence": "Unknown",
+            "solution": " UPDATE VERSION : 0:2.34-168.el9_6.19",
+            "scanner": {
+                "id": "quay",
+                "name": "quay"
+            },
+            "location": {
+                "dependency": {
+                    "package": {
+                        "name": "glibc-minimal-langpack"
+                    },
+                    "version": "2.34-168.el9_6.14"
+                },
+                "image": "https://central-quay-registry-external.apps.tool-1.ocp.banorte.com//repository/external-images/horussoft/atmsec/atmsec-ws/manifest/sha256:f8a96e0204d33aa56b08037c0c8e70a5174557b99ebf1ad3da01eb5ceb8312a5?tab=vulnerabilities",
+                "operating_system": "RHEL9-rhel-9"
+            },
+            "identifiers": [
+                {
+                    "type": "cve",
+                    "name": "glibc-minimal-langpack",
+                    "value": "RHSA-2025:8655: glibc security update (Moderate)",
+                    "url": "https://access.redhat.com/errata/RHSA-2025:8655"
+                }
+            ],
+            "links": [
+                {
+                    "url": "https://access.redhat.com/errata/RHSA-2025:8655"
+                }
+            ]
+        },
+        {
+            "id": "RHSA-2025:8655: glibc security update (Moderate)",
+            "category": "container_scanning",
+            "name": "RHSA-2025:8655: glibc security update (Moderate)",
+            "message": "RHSA-2025:8655: glibc security update (Moderate)",
+            "description": "The glibc packages provide the standard C libraries (libc), POSIX thread libraries (libpthread), standard math libraries (libm), and the name service cache daemon (nscd) used by multiple programs on the system. Without these libraries, the Linux system cannot function correctly.\n\nSecurity Fix(es):\n\n* glibc: static setuid binary dlopen may incorrectly search LD_LIBRARY_PATH (CVE-2025-4802)\n\nFor more details about the security issue(s), including the impact, a CVSS score, acknowledgments, and other related information, refer to the CVE page(s) listed in the References section.",
+            "cve": "",
+            "severity": "Medium",
+            "confidence": "Unknown",
+            "solution": " UPDATE VERSION : 0:2.34-168.el9_6.19",
+            "scanner": {
+                "id": "quay",
+                "name": "quay"
+            },
+            "location": {
+                "dependency": {
+                    "package": {
+                        "name": "glibc"
+                    },
+                    "version": "2.34-168.el9_6.14"
+                },
+                "image": "https://central-quay-registry-external.apps.tool-1.ocp.banorte.com//repository/external-images/horussoft/atmsec/atmsec-ws/manifest/sha256:f8a96e0204d33aa56b08037c0c8e70a5174557b99ebf1ad3da01eb5ceb8312a5?tab=vulnerabilities",
+                "operating_system": "RHEL9-rhel-9"
+            },
+            "identifiers": [
+                {
+                    "type": "cve",
+                    "name": "glibc",
+                    "value": "RHSA-2025:8655: glibc security update (Moderate)",
+                    "url": "https://access.redhat.com/errata/RHSA-2025:8655"
+                }
+            ],
+            "links": [
+                {
+                    "url": "https://access.redhat.com/errata/RHSA-2025:8655"
+                }
+            ]
+        },
+        {
+            "id": "RHSA-2025:8655: glibc security update (Moderate)",
+            "category": "container_scanning",
+            "name": "RHSA-2025:8655: glibc security update (Moderate)",
+            "message": "RHSA-2025:8655: glibc security update (Moderate)",
+            "description": "The glibc packages provide the standard C libraries (libc), POSIX thread libraries (libpthread), standard math libraries (libm), and the name service cache daemon (nscd) used by multiple programs on the system. Without these libraries, the Linux system cannot function correctly.\n\nSecurity Fix(es):\n\n* glibc: static setuid binary dlopen may incorrectly search LD_LIBRARY_PATH (CVE-2025-4802)\n\nFor more details about the security issue(s), including the impact, a CVSS score, acknowledgments, and other related information, refer to the CVE page(s) listed in the References section.",
+            "cve": "",
+            "severity": "Medium",
+            "confidence": "Unknown",
+            "solution": " UPDATE VERSION : 0:2.34-168.el9_6.19",
+            "scanner": {
+                "id": "quay",
+                "name": "quay"
+            },
+            "location": {
+                "dependency": {
+                    "package": {
+                        "name": "glibc-common"
+                    },
+                    "version": "2.34-168.el9_6.14"
+                },
+                "image": "https://central-quay-registry-external.apps.tool-1.ocp.banorte.com//repository/external-images/horussoft/atmsec/atmsec-ws/manifest/sha256:f8a96e0204d33aa56b08037c0c8e70a5174557b99ebf1ad3da01eb5ceb8312a5?tab=vulnerabilities",
+                "operating_system": "RHEL9-rhel-9"
+            },
+            "identifiers": [
+                {
+                    "type": "cve",
+                    "name": "glibc-common",
+                    "value": "RHSA-2025:8655: glibc security update (Moderate)",
+                    "url": "https://access.redhat.com/errata/RHSA-2025:8655"
+                }
+            ],
+            "links": [
+                {
+                    "url": "https://access.redhat.com/errata/RHSA-2025:8655"
+                }
+            ]
+        }
+    ],
+    "remediations": [
+        {
+            "fixes": [
+                {
+                    "id": "CVE-2025-4802",
+                    "cve": "CVE-2025-4802"
+                }
+            ],
+            "summary": "RHSA-2025:8655: glibc security update (Moderate) 2.34-168.el9_6.14 -> 0:2.34-168.el9_6.19",
+            "diff": "1"
+        },
+        {
+            "fixes": [
+                {
+                    "id": "CVE-2025-4802",
+                    "cve": "CVE-2025-4802"
+                }
+            ],
+            "summary": "RHSA-2025:8655: glibc security update (Moderate) 2.34-168.el9_6.14 -> 0:2.34-168.el9_6.19",
+            "diff": "1"
+        },
+        {
+            "fixes": [
+                {
+                    "id": "CVE-2025-4802",
+                    "cve": "CVE-2025-4802"
+                }
+            ],
+            "summary": "RHSA-2025:8655: glibc security update (Moderate) 2.34-168.el9_6.14 -> 0:2.34-168.el9_6.19",
+            "diff": "1"
+        }
+    ]
+}

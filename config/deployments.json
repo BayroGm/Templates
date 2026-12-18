@@ -1,0 +1,81 @@
+{
+  "description": "Configuración de tipos de despliegue soportados",
+  "deployments": {
+    "helm": {
+      "name": "helm",
+      "display_name": "Helm",
+      "supports_blue_green": true,
+      "supports_canary": true,
+      "anchors": [
+        "/application/anchors/helm/helm-deploy.yml",
+        "/application/anchors/helm/helm-rollback.yml",
+        "/application/anchors/helm/helm-rollout.yml",
+        "/application/anchors/helm/helm-uninstall.yml"
+      ]
+    },
+    "ansible": {
+      "name": "ansible",
+      "display_name": "Ansible",
+      "supports_blue_green": false,
+      "supports_canary": false,
+      "anchors": [
+        "/application/anchors/ansible/job-template-launch.yml"
+      ]
+    },
+    "azure-function": {
+      "name": "azure-function",
+      "display_name": "Azure Function",
+      "supports_blue_green": false,
+      "supports_canary": false,
+      "anchors": [
+        "/cloud/azure/azure-anchors.yml"
+      ]
+    },
+    "newapp": {
+      "name": "newapp",
+      "display_name": "OpenShift NewApp",
+      "supports_blue_green": true,
+      "supports_canary": false,
+      "anchors": [
+        "/general/quay/master.yml",
+        "/general/openshift/master.yml"
+      ]
+    },
+    "mlops-gcp": {
+      "name": "mlops-gcp",
+      "display_name": "MLOps GCP",
+      "supports_blue_green": false,
+      "supports_canary": false,
+      "anchors": [
+        "/cloud/gcp/mlops/upload-gcp.yml"
+      ]
+    },
+    "cloud-run": {
+      "name": "cloud-run",
+      "display_name": "Google Cloud Run",
+      "supports_blue_green": false,
+      "supports_canary": false,
+      "anchors": [
+        "/cloud/gcp/compute/cloud-run.yml"
+      ]
+    },
+    "cloud-function": {
+      "name": "cloud-function",
+      "display_name": "Google Cloud Function",
+      "supports_blue_green": false,
+      "supports_canary": false,
+      "anchors": [
+        "/cloud/gcp/compute/cloud-function.yml"
+      ]
+    },
+    "terraform": {
+      "name": "terraform",
+      "display_name": "Terraform",
+      "supports_blue_green": false,
+      "supports_canary": false,
+      "anchors": [
+        "/cloud/terraform/terraform.yml"
+      ]
+    }
+  }
+}

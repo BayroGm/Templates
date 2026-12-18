@@ -1,0 +1,15 @@
+no-scanning:
+  stage: test
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  script:
+    - curl -o  gl-container-scanning-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fcontainer-scanning.json/raw?ref=main"
+    - ls -lstrah
+  artifacts:
+    when: always
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:   
+      - gl-container-scanning-report.json
+  tags: 
+    - $RUNNER_DOCKER

@@ -1,0 +1,554 @@
+# variables:
+#   RUNNER_SHELL: docker
+
+# workflow:
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE != 'merge_request_event'
+
+stages:
+  - build
+  - test
+  - deploy
+  - release
+
+include:
+#   - project: 'desarrollo-y-servicios/desarrollo-multicanalidad/ap0162-mca/deploy_dev'
+#     file: '.gitlab-ci.yml'
+#     rules:
+#     - if: $CI_COMMIT_BRANCH == 'dev'
+
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/auditoria.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+  # Security
+  - local: '/security/appscan/dast_remote.yml'  
+  - local: '/security/appscan/dast.yml' 
+  - local: '/security/clair/clair.yml'
+  - local: '/security/checkmarx/checkmarx.yml'  #SAST
+  - local: '/security/secrets/detect-secrets.yml' # DETECCION- DE SECRETOS
+
+  - local: '/security/check-vulnerabilities.yml'
+  - local: '/security/check-vulnerabilities-dast.yml'
+
+  # - local: '/general/openshift/oc-anchors.yml'
+
+
+variables:
+  DEPLOY_MIN_VER: "off"
+  DOCKER_REGISTRY: default-route-openshift-image-registry.apps.dev.ocp.banorte.com
+  # OC_PROJECT: mca-dev # Se coloco como var en Gitlab
+  #ACE_SRV_IMAGE: $DOCKER_REGISTRY/$OC_PROJECT/ace-server:12.0.7.0-r5
+  #ACE_SRV_IMAGE: quay.ocp.banorte.com/base/ap0162-mca-ace12/ace-server:12.0.9.0-r3
+  # ACE_SRV_IMAGE: quay.ocp.banorte.com/golden/mca/ace-server:12.0.9.0-r3
+  # ACE_SRV_IMAGE: quay.ocp.banorte.com/golden/mca/ace-server:12.0.12.4-r1  # Actual
+  # ACE_SRV_IMAGE: quay.ocp.banorte.com/golden/mca/ace-server:12.0.12.5-r1
+  #ACE_SRV_IMAGE: quay.ocp.banorte.com/golden/mca/ace-server:12.0.12-r13
+  ACE_SRV_IMAGE: quay.ocp.banorte.com/golden/mca/ace-server:12.0.12-r14
+  ACE_TK_IMAGE: $QUAY_REGISTRY_PRO/$QUAY_PROJECT_BASE_PRO/ace-basic-build-mq:12.0.12.10-ubuntu
+  # BUILDAH_IMAGE: quay.ocp.banorte.com/base/cicd/buildah:latest
+  BUILDAH_IMAGE: quay.ocp.banorte.com/base/cicd/buildah:latest
+  # TOOLBOX_IMAGE: quay.ocp.banorte.com/base/toolbox
+  TOOLBOX_IMAGE: quay.ocp.banorte.com/base/toolbox
+  # PODMAN_IMAGE: quay.ocp.banorte.com/base/ubi8/podman
+  PODMAN_IMAGE: quay.ocp.banorte.com/base/ubi8/podman
+  # OSECLI_IMAGE: quay.ocp.banorte.com/base/ose-cli
+  OSECLI_IMAGE: quay.ocp.banorte.com/base/ose-cli
+  DOCKER_AUTH_CONFIG: '{"auths":{"default-route-openshift-image-registry.apps.dev.ocp.banorte.com":{"auth":"c2VydmljZWFjY291bnQ6ZXlKaGJHY2lPaUpTVXpJMU5pSXNJbXRwWkNJNklqWlBMVVJZYWtGRk56SndiSGszYkdOWlVrNW9ObDl4WlZvd01FWkxOV0pVYW1sQ2VpMWtVV0ZYWjNNaWZRLmV5SnBjM01pT2lKcmRXSmxjbTVsZEdWekwzTmxjblpwWTJWaFkyTnZkVzUwSWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXVZVzFsYzNCaFkyVWlPaUp0WTJFdFpHVjJJaXdpYTNWaVpYSnVaWFJsY3k1cGJ5OXpaWEoyYVdObFlXTmpiM1Z1ZEM5elpXTnlaWFF1Ym1GdFpTSTZJbkJwY0dWc2FXNWxMWFJ2YTJWdUxUaDZObUo2SWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXpaWEoyYVdObExXRmpZMjkxYm5RdWJtRnRaU0k2SW5CcGNHVnNhVzVsSWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXpaWEoyYVdObExXRmpZMjkxYm5RdWRXbGtJam9pWTJKbVl6UXhaRGN0TXpjM05DMDBOekZsTFRneU5tRXRZVFU1WlRkbU0yWXdNMlJpSWl3aWMzVmlJam9pYzNsemRHVnRPbk5sY25acFkyVmhZMk52ZFc1ME9tMWpZUzFrWlhZNmNHbHdaV3hwYm1VaWZRLnJIYWpPOHNvNDl6UGRYZmpXSXRIX0k1SHRleEFGNmo1M3l5MjdkaTBqV0hjM3BUTGlLQzBxWGcwQXpxNkJ4VnBPUUlraDhOS0VVaFZwdlFLN204S3k1WGhDSFhVQ2tNaG03bmZ2cWJoRzBHZ0ROcEVRNU5yRmhwck1sNHdPNTBOVlNWUzhycVVfVUJ4S1RvY3NZNGc2UVljSHRGVXg2b2QtRGZ6V1dfWkdheG1YU2IxdHc5R0IwbGhCcEE2VHdmbmNxQmQ1R0VPUzI2MUJBcFptU3JjMXprcnVGcTRya1RLU0ZmNHVOc2NXS3c2ZFZZMkVYS0FVVFN1RXBvMUhNVjVuMjBLNkRRU3ZhUGdLaC15YlFyQzJXak42ZWJvY3pkZXB3STVaek5hcTNwazNQVVZJUW9mUmlPSUtWdGM1WlFpVnFfSGZzNjlEYUNfWXM2aFBLRWprcHNNdUFQYUUyTHN4SjREUUJFU2JfaFcwTWg3QWxzZXA5d2NQTmw3SFRjdk9kazZ2dTFmTnlpN0FTS2VyMVY2TnBvMWM4VHhtQnFqNTNPX0FNYjJsT2paQ191aldUTWpKUkJyV25LdGVYLV9LQVVUd1d4QjNBZ3B4Mnd4MWtNM1pOWXRGekhyS3A0Z29IYlNrdFdNR0M4d3gtLUx0Z0I0amk4THNoTV80NVpYR1pjSHVvX1JPX19ibkxzQkJhcUEzSnp0bEtFNmJHWVEwYzdiWEhQWEdZMXFNRTMtd1RzS0wwc1dYZzdRZUk5Y0pLQ01IeFg0VFI4QmJIMWJXc3FwNXUxVmYtSnFzQ3dYTkRUVkYzN2daTFo3NmlWLU5VYW5tVXplZ1RDREdaaUt0WS04TFljbW9wYzhfMDVPNmVJbGhfZG93MkJEcWtRUTZ3TmZpSnU3XzJz"},"default-route-openshift-image-registry.apps.lab.ocp.banorte.com":{"auth":"c2VydmljZWFjY291bnQ6ZXlKaGJHY2lPaUpTVXpJMU5pSXNJbXRwWkNJNklsOVJjRWt5T1hCelMyeG5XbFZPY1hCbkxUUkZXa1J2VVZCTldsSlhURVpKYm14c1ZtcE1UVE5qUzI4aWZRLmV5SnBjM01pT2lKcmRXSmxjbTVsZEdWekwzTmxjblpwWTJWaFkyTnZkVzUwSWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXVZVzFsYzNCaFkyVWlPaUp0WTJFdFpHVjJJaXdpYTNWaVpYSnVaWFJsY3k1cGJ5OXpaWEoyYVdObFlXTmpiM1Z1ZEM5elpXTnlaWFF1Ym1GdFpTSTZJbkJwY0dWc2FXNWxMWFJ2YTJWdUxYZGtaemc1SWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXpaWEoyYVdObExXRmpZMjkxYm5RdWJtRnRaU0k2SW5CcGNHVnNhVzVsSWl3aWEzVmlaWEp1WlhSbGN5NXBieTl6WlhKMmFXTmxZV05qYjNWdWRDOXpaWEoyYVdObExXRmpZMjkxYm5RdWRXbGtJam9pT0RaaU1qWmpNamd0TURReVppMDBOMkV3TFdJek9UY3ROV1V6WmpGaVpHVmpZVFZqSWl3aWMzVmlJam9pYzNsemRHVnRPbk5sY25acFkyVmhZMk52ZFc1ME9tMWpZUzFrWlhZNmNHbHdaV3hwYm1VaWZRLkVobWpLSXNJdEZpVzYyTnhhZ21nMmZnT0JLeTJtUFl3RDMzMHNnamt2QlVhQWFhV2xRTDJpbG13NU9Fb3Qyc2llN21SX2k3bVdVRktDVWVJMEwwUW5kZmFWRElmWUxZbEtPMlQ4ZzQwUEUtNzZpb1R0OWVUWWRTWkI1WHlXVllIbmdITmd6cHlqelFLdkdfNGtwR1VZSUU3ajZ3SGF0YlludVdCa1Z5R093Ry1LZEg3Q2JUajJlX3Q1TWFzeldaX0IyZ09iTHBHVFhaa3RtZExkVlRwWXBMSmdNdjUzTWYtcXJkZnhNTURZUjFHTE01T2VsNmVpQWtGRzF5Nzl0SEVHcGlsZHpSYkpxRU8tbFlkREJlMHpmRmY5Q3lCNnNtaGVXcjhENkZJOWJUbU9kbWFVdEVxTEd4aDJMekJNNFVHbjZnNm1fWGx3eFZRaF9PWGVIMGpKdXhEUUhZWEJWUmQtbEJTdnNRM0xaM1VDSDFxWGR5a0k1bG9pRTY5VzRXUWZNdGVKTjRNTi00dS1fdnA3c2dZcXpJTHVrSTN6Skd1bVFnVGVVS2VXV0pUX2VmWWJuUWRsT1RsbW1UUjZnQVFYVVNBV29lSlA4d1l2ZGctZGp5a3l0d3hpOVJQZzFwVklTSkZoN1AzT2RNSV96T1dmSzBqRVdyblpVRVYxdFg5YmJOZDd6TURvOWNyYVR3dzNtaUJNU3lIWXJ6dWoxcHBwUl85aXdQd2ZKeWNYMlg4YWU1WE9XWlNjOERIbFFCZm1waFo4QlI2ZkcxbzZRU2tic09nTmNycGM3S01nblpGSldLS0g4OUg1bnZuTDJWcGdVUUVGNXZOaWJiYzdHYngzZkV0clZadm0xYXhKX1p3OGZkci11UnNHNjUtSHQxNGVBaHlmc0ZfNnY4"},"quay-poc-registry-quay-quayio.apps.dev.ocp.banorte.com":{"auth":"cXVheWFkbWluOnF1YXlwYXNzMTIz"}}}'
+  DOCKER_PASS: eyJhbGciOiJSUzI1NiIsImtpZCI6IjZPLURYakFFNzJwbHk3bGNZUk5oNl9xZVowMEZLNWJUamlCei1kUWFXZ3MifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJtY2EtZGV2Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZWNyZXQubmFtZSI6InBpcGVsaW5lLXRva2VuLTh6NmJ6Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQubmFtZSI6InBpcGVsaW5lIiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQudWlkIjoiY2JmYzQxZDctMzc3NC00NzFlLTgyNmEtYTU5ZTdmM2YwM2RiIiwic3ViIjoic3lzdGVtOnNlcnZpY2VhY2NvdW50Om1jYS1kZXY6cGlwZWxpbmUifQ.rHajO8so49zPdXfjWItH_I5HtexAF6j53yy27di0jWHc3pTLiKC0qXg0Azq6BxVpOQIkh8NKEUhVpvQK7m8Ky5XhCHXUCkMhm7nfvqbhG0GgDNpEQ5NrFhprMl4wO50NVSVS8rqU_UBxKTocsY4g6QYcHtFUx6od-DfzWW_ZGaxmXSb1tw9GB0lhBpA6TwfncqBd5GEOS261BApZmSrc1zkruFq4rkTKSFf4uNscWKw6dVY2EXKAUTSuEpo1HMV5n20K6DQSvaPgKh-ybQrC2WjN6eboczdepwI5ZzNaq3pk3PUVIQofRiOIKVtc5ZQiVq_Hfs69DaC_Ys6hPKEjkpsMuAPaE2LsxJ4DQBESb_hW0Mh7Alsep9wcPNl7HTcvOdk6vu1fNyi7ASKer1V6Npo1c8TxmBqj53O_AMb2lOjZC_ujWTMjJRBrWnKteX-_KAUTwWxB3Agpx2wx1kM3ZNYtFzHrKp4goHbSktWMGC8wx--LtgB4ji8LshM_45ZXGZcHuo_RO__bnLsBBaqA3JztlKE6bGYQ0c7bXHPXGY1qME3-wTsKL0sWXg7QeI9cJKCMHxX4TR8BbH1bWsqp5u1Vf-JqsCwXNDTVF37gZLZ76iV-NUanmUzegTCDGZiKtY-8LYcmopc8_05O6eIlh_dow2BDqkQQ6wNfiJu7_2s
+
+  DOCKER_USER: serviceaccount
+  MESHHOST: '''*'''
+  NEXUS_PASSWORD: temp4now
+  NEXUS_URL_GET: http://15.128.127.18:8081/repository/MCA-Maven/com/banorte/mca/ace12/
+  NEXUS_URL_PUSH: http://15.128.127.18:8081/service/rest/v1/components?repository=MCA-Maven
+  NEXUS_USERNAME: mcaupload
+  # OC_PASS: eyJhbGciOiJSUzI1NiIsImtpZCI6IjZPLURYakFFNzJwbHk3bGNZUk5oNl9xZVowMEZLNWJUamlCei1kUWFXZ3MifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9uYW1lc3BhY2UiOiJtY2EtZGV2Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZWNyZXQubmFtZSI6InBpcGVsaW5lLXRva2VuLTh6NmJ6Iiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQubmFtZSI6InBpcGVsaW5lIiwia3ViZXJuZXRlcy5pby9zZXJ2aWNlYWNjb3VudC9zZXJ2aWNlLWFjY291bnQudWlkIjoiY2JmYzQxZDctMzc3NC00NzFlLTgyNmEtYTU5ZTdmM2YwM2RiIiwic3ViIjoic3lzdGVtOnNlcnZpY2VhY2NvdW50Om1jYS1kZXY6cGlwZWxpbmUifQ.rHajO8so49zPdXfjWItH_I5HtexAF6j53yy27di0jWHc3pTLiKC0qXg0Azq6BxVpOQIkh8NKEUhVpvQK7m8Ky5XhCHXUCkMhm7nfvqbhG0GgDNpEQ5NrFhprMl4wO50NVSVS8rqU_UBxKTocsY4g6QYcHtFUx6od-DfzWW_ZGaxmXSb1tw9GB0lhBpA6TwfncqBd5GEOS261BApZmSrc1zkruFq4rkTKSFf4uNscWKw6dVY2EXKAUTSuEpo1HMV5n20K6DQSvaPgKh-ybQrC2WjN6eboczdepwI5ZzNaq3pk3PUVIQofRiOIKVtc5ZQiVq_Hfs69DaC_Ys6hPKEjkpsMuAPaE2LsxJ4DQBESb_hW0Mh7Alsep9wcPNl7HTcvOdk6vu1fNyi7ASKer1V6Npo1c8TxmBqj53O_AMb2lOjZC_ujWTMjJRBrWnKteX-_KAUTwWxB3Agpx2wx1kM3ZNYtFzHrKp4goHbSktWMGC8wx--LtgB4ji8LshM_45ZXGZcHuo_RO__bnLsBBaqA3JztlKE6bGYQ0c7bXHPXGY1qME3-wTsKL0sWXg7QeI9cJKCMHxX4TR8BbH1bWsqp5u1Vf-JqsCwXNDTVF37gZLZ76iV-NUanmUzegTCDGZiKtY-8LYcmopc8_05O6eIlh_dow2BDqkQQ6wNfiJu7_2s
+  # OC_SERVER: https://api.dev.ocp.banorte.com:6443
+  OC_USER: serviceaccount
+
+  QUAY_PROJECT_BASE_PRO: base/ap0162-mca-ace12 #Variable que debe configurarse en Gitlab
+  QUAY_PROJECT: application/ap0162-mca-ace12
+  # QUAY_REGISTRY_PRO: quay.ocp.banorte.com #Variable que debe configurarse en Gitlab
+  QUAY_REGISTRY_PRO: quay.ocp.banorte.com #Variable que debe configurarse en Gitlab
+
+  WSRR_AUTH: dWdfd3Nycl9kcDp1Z193c3JyX2RwMTIz
+  # WSRR_URL: https://lnxswsr1d.dev.unix.banorte.com:9445
+  WSRR_URL: https://lnxswsr3d.dev.unix.banorte.com:9443
+
+  #QUAY_APP_TOKEN: <REMPLAZAR EN MCA>
+  QUAY_USER: application+gitlab #Variable que debe configurarse en Gitlab USER pasado para ubicacion base/
+  # QUAY_USER: golden+redhat #Variable que debe configurarse en Gitlab
+  # QUAY_PASS: BJOK0LZ0DUFWGXACY5DYIKV10KXAFK6EVRYR4LIDBRO7FGFCPYKNTICPSUFOHCHF #Variable que debe configurarse en Gitlab PASS robot application+gitlab
+  QUAY_PASS: S88Z7327FI838TZIZCMCSTO9Q2F0V94VUGQA0U4Z37ET6KWCNAT59Y2VLU26QFXE #Variable que debe configurarse en Gitlab PASS robot application+gitlab
+  # QUAY_PASS: B0MRGF6P7FXEVE23KSOCBJG7PVCX6MPRXUZ4OPHK2PXIS8OSJ8WUURYGGE1OA2HU #Variable que debe configurarse en Gitlab Robot golden+redhat
+  # QUAY_SERVER: https://quay.ocp.banorte.com/ #Variable que debe configurarse en Gitlab
+  QUAY_SERVER: https://quay.ocp.banorte.com/ #Variable que debe configurarse en Gitlab
+
+
+prepare-ace-build-bar:
+  stage: build
+  image: $TOOLBOX_IMAGE
+  tags:
+    - $RUNNER_DOCKER
+  script:
+    - |
+      #!/bin/sh
+      git config --global http.sslVerify false
+      git clone https://gitlab-ci-token:${CI_JOB_TOKEN}@$CI_DEPENDENCY_PROXY_SERVER/desarrollo/desarrollo-y-servicios/desarrollo-multicanalidad/ap0162-mca/ocpipeline.git
+      # mv ocpipeline/scripts/ ./
+      # mv ocpipeline/buildah/ ./
+      # mv ocpipeline/initial-config/ ./
+      if [[ $ACE_VERSION == "13" ]]; then
+        echo "Busqueda de configuraciones para ACE-13"
+        mv ocpipeline/ace-13/scripts/ ./
+        mv ocpipeline/ace-13/buildah/ ./
+        mv ocpipeline/ace-13/initial-config/ ./
+      else
+        echo "Busqueda de configuraciones para ACE-12"
+        mv ocpipeline/scripts/ ./
+        mv ocpipeline/buildah/ ./
+        mv ocpipeline/initial-config/ ./
+      fi;
+  artifacts:
+    name: "$CI_JOB_NAME"
+    paths:
+      - buildah/
+      - scripts/
+      - initial-config/
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'dev'
+
+  needs:
+    - job: prepare
+      optional: true
+
+
+ace-build-bar:
+  stage: build
+  image: 
+    name: $ACE_TK_IMAGE
+    pull_policy: always
+  variables:
+    GIT_STRATEGY: clone
+    LICENSE: accept
+  tags:
+    - $RUNNER_DOCKER
+  script:
+    - |
+      #!/bin/bash
+      echo "ACE_TK_IMAGE=$ACE_TK_IMAGE"
+      echo "QUAY_REGISTRY_PRO=$QUAY_REGISTRY_PRO"
+      echo "QUAY_PROJECT_BASE_PRO=$QUAY_PROJECT_BASE_PRO"
+      echo "NEXUS_URL_PUSH=$NEXUS_URL_PUSH"
+      echo "NEXUS_URL_GET=$NEXUS_URL_GET"
+      echo "NEXUS_USERNAME=$NEXUS_USERNAME"
+      echo "CI_PROJECT_DIR=$CI_PROJECT_DIR"
+      echo "Current working directory: $PWD"
+      pwd
+      echo "los directorios y archivos existentes son:"
+      ls
+
+     
+      # . /opt/ibm/ace-12/server/bin/mqsiprofile
+      mvn deploy -Dnexus.url=$NEXUS_URL_PUSH -Dnexus.geturl=$NEXUS_URL_GET -Dnexus.user=$NEXUS_USERNAME -Dnexus.pass=$NEXUS_PASSWORD
+
+      a=$(echo -n $(grep integration.artifactId < app.properties) | sed 's/.*integration.artifactId=//')
+      v=$(echo -n $(grep integration.version < app.properties) | sed 's/.*integration.version=//')
+
+      echo "INTEGRATION_BARS="$(cat deploy/libs.txt)" "$a"-"$v".bar" >> build.env
+      echo -n "INTEGRATION_ARTIFACT_ID=" >> build.env
+      echo $a | tr [:upper:] [:lower:] >> build.env
+      echo "INTEGRATION_ARTIFACT_VER="$v >> build.env
+  artifacts:
+    reports:
+      junit:
+        - TEST-*.xml
+      dotenv: build.env
+  needs:
+    - prepare-ace-build-bar
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'dev'
+
+
+ace-build-image:
+  stage: build
+  image: $BUILDAH_IMAGE
+  variables:
+    GIT_STRATEGY: clone
+    STORAGE_DRIVER: vfs
+    BUILDAH_FORMAT: oci
+    BUILDAH_ISOLATION: chroot
+  tags:
+    - $RUNNER_DOCKER
+  before_script:
+    - df -h
+    - rm -rf /var/tmp/build.txt 2> /dev/null || echo "No se pudo eliminar el archivo build.txt el que asigna el espacio...";
+    - ls /var/
+    - ls /var/tmp/
+    # - buildah login --tls-verify=false -u $DOCKER_USER -p $DOCKER_PASS $DOCKER_REGISTRY
+    - echo "Login con user $QUAY_USER"
+    - buildah login --tls-verify=false -u $QUAY_USER -p $QUAY_PASS $QUAY_REGISTRY_PRO
+  script:
+    - |
+      #!/bin/sh
+      mkdir -p bars
+      cd bars
+      for x in $INTEGRATION_BARS
+        do
+          echo $x
+          a=$(echo $x | cut -d"-" -f 1)
+          v=$(echo $x | sed -e 's/.*-\(.*\).bar/\1/' )
+          url=$NEXUS_URL_GET$a"/"$v/$x
+          curl \
+            -kv \
+            -u $NEXUS_USERNAME:$NEXUS_PASSWORD \
+            $url \
+            -o $x
+        done
+      ls
+      cd ..
+      image=$QUAY_REGISTRY_PRO"/"$QUAY_PROJECT"/"$INTEGRATION_ARTIFACT_ID":"$INTEGRATION_ARTIFACT_VER
+      imageRep=$QUAY_PROJECT"/"$INTEGRATION_ARTIFACT_ID
+      echo "image = $image"
+      buildah bud \
+        --build-arg BASE_IMAGE=$ACE_SRV_IMAGE \
+        --format=oci \
+        --tls-verify=false --no-cache \
+        --isolation=rootless \
+        -f buildah/Dockerfile -t $image .
+      buildah push \
+        --tls-verify=false \
+        $image
+      echo "ISNAME="$INTEGRATION_ARTIFACT_ID >> build.env
+      echo "IMAGE="$image >> build.env
+      echo "QUAY_REPOSITORY="$imageRep >> build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+  needs:
+    - prepare-ace-build-bar
+    - ace-build-bar
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'dev'
+
+
+prepare-override:
+  stage: deploy
+  image: $TOOLBOX_IMAGE
+  tags:
+    - $RUNNER_DOCKER
+  variables:
+    GIT_STRATEGY: clone
+    CURLOPT_SSLVERSION: CURL_SSLVERSION_TLSv1_2
+    CURLOPT_SSL_CIPHER_LIST: AES256+EECDH:AES256+EDH
+  script:
+    - |
+      echo "Prepare-mca_v2.yml"
+      if [ -f deploy/udpsendpoints.txt ]; then
+        cat deploy/udpsendpoints.txt
+        echo -en '\n' >> deploy/udps.txt
+        for x in $(cat deploy/udpsendpoints.txt)
+          do
+            udp=$(echo $x|awk -F'|' '{print $1}')
+            p=$(echo $x|awk -F'|' '{print $2}')
+            n=$(echo $x|awk -F'|' '{print $3}')
+            t=$(echo $x|awk -F'|' '{print $4}')
+            echo "Obtaining endpoint for:${udp}"
+            
+            if [ ${t} == 'API' ]; then
+              echo "curl -kg --verbose $WSRR_URL/WSRR/8.5/Metadata/XML/PropertyQuery?query=/WSRR/GenericObject[@name='${p}'%20and%20@namespace='${n}']&p1=rest80_baseURL"            
+              ep=$(curl -kg --verbose "$WSRR_URL/WSRR/8.5/Metadata/XML/PropertyQuery?query=/WSRR/GenericObject[@name='${p}'%20and%20@namespace='${n}']&p1=rest80_baseURL" -H 'Authorization: Basic '$WSRR_AUTH'' | grep -oPm1 "(?<=value=\")[^\"]+")
+            else
+              ep=$(curl -kg --verbose "$WSRR_URL/WSRR/8.5/Metadata/XML/PropertyQuery?query=/WSRR/WSDLService/ports[binding/portType[@name='${p}'%20and%20@namespace='${n}']]/SOAPAddress&p1=location" -H 'Authorization: Basic '$WSRR_AUTH'' | grep -oPm1 "(?<=value=\")[^\"]+")
+              echo "curl -kg --verbose $WSRR_URL/WSRR/8.5/Metadata/XML/PropertyQuery?query=/WSRR/WSDLService/ports[binding/portType[@name='${p}'%20and%20@namespace='${n}']]/SOAPAddress&p1=location"
+            fi
+
+            echo "Endpoint ${ep}"
+            echo $udp"="$ep >> deploy/udps.txt
+        done
+      fi
+      tmp=$(base64 -w 0 deploy/udps.txt)
+      echo "UDPBASE64="$tmp >> build.env
+  artifacts:
+    reports:
+      dotenv: build.env
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'dev'
+
+  needs:
+    - job: check-vulnerabilities
+      optional: true
+
+deploy-is:
+  stage: deploy
+  image: $OSECLI_IMAGE
+  tags:
+    - $RUNNER_DOCKER
+  variables:
+    GIT_STRATEGY: clone
+  allow_failure: true
+  before_script:
+    - oc login $OC_SERVER --token="$OC_PASS" --insecure-skip-tls-verify
+    - oc project $OC_PROJECT
+
+    # Configurar PullSecret Queretaro
+    - oc delete secret quay-reg-quer-pipe  2> /dev/null || echo -e " Error al eliminar secret pull image Querétaro" ;
+    - oc create secret docker-registry quay-reg-quer-pipe --docker-server=$QUAY_REGISTRY_QUER --docker-username=$QUAY_USER_QUER --docker-password=${QUAY_PASS_QUER} --namespace $OC_PROJECT 2> /dev/null || echo -e " Error crear secret pull image Querétaro" ;
+    - oc secrets link default quay-reg-quer-pipe --for=pull --namespace $OC_PROJECT  2> /dev/null || echo -e " Error al asociar secret pull image Querétaro" ;
+    
+    - echo "imprimiendo ISNAME"
+    - echo $ISNAME
+    - echo "imprimiendo UDPBASE64"
+    - echo $UDPBASE64
+    - echo "imprimiendo IMAGE"
+    - echo $IMAGE
+    - echo "imprimiendo MESHHOST"
+    - echo $MESHHOST
+  script:
+    - |
+      #!/bin/sh
+      tmp=$(echo $ISNAME | sed -e 's/_/-/g' -e 's/\.//g')
+      isName=$(echo $tmp | awk -F- '{print $1}')-$(echo ${tmp##*-})
+      tmp=$(date)
+      sed -i -e "s;__ISNAME__;$isName;g" -e "s;__UDPBASE64__;$UDPBASE64;g" \
+        deploy/*override.yml
+      sed -i -e "s;__ISNAME__;$isName;g" -e "s;__IMAGE__;$IMAGE;g" -e "s;__TIME__;$tmp;g" \
+        deploy/*deploy.yml
+      sed -i -e "s;__ISNAME__;$isName;g" -e "s;__MESHHOST__;$MESHHOST;g" \
+        deploy/*virtualserv.yml
+
+      for f in deploy/*.yml ; do cat $f; oc apply -f $f; done
+  needs:
+    - job: ace-build-image
+      artifacts: true
+      optional: true
+    - job: prepare-override
+      artifacts: true
+      optional: true
+  allow_failure: true
+  dependencies:
+    # - prepare-ace-build-bar
+    # - ace-build-bar
+    - ace-build-image
+    - prepare-override
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'dev'
+
+deploy-is-gcp:
+  stage: deploy
+  image: $OSECLI_IMAGE
+  tags:
+    - $RUNNER_DOCKER
+  variables:
+    GIT_STRATEGY: clone
+  allow_failure: true
+  before_script:
+    - oc login $OC_SERVER_GCP --token="$OC_PASS_GCP" --insecure-skip-tls-verify
+    - oc project $OC_PROJECT_GCP
+
+    # Configurar PullSecret Queretaro
+    - oc delete secret quay-reg-quer-pipe  2> /dev/null || echo -e " Error al eliminar secret pull image Querétaro" ;
+    - oc create secret docker-registry quay-reg-quer-pipe --docker-server=$QUAY_REGISTRY_QUER --docker-username=$QUAY_USER_QUER --docker-password=${QUAY_PASS_QUER} --namespace $OC_PROJECT_GCP 2> /dev/null || echo -e " Error crear secret pull image Querétaro" ;
+    - oc secrets link default quay-reg-quer-pipe --for=pull --namespace $OC_PROJECT_GCP  2> /dev/null || echo -e " Error al asociar secret pull image Querétaro" ;
+    
+    - echo "imprimiendo ISNAME"
+    - echo $ISNAME
+    - echo "imprimiendo UDPBASE64"
+    - echo $UDPBASE64
+    - echo "imprimiendo IMAGE"
+    - echo $IMAGE
+    - echo "imprimiendo MESHHOST"
+    - echo $MESHHOST
+  script:
+    - |
+      #!/bin/sh
+      tmp=$(echo $ISNAME | sed -e 's/_/-/g' -e 's/\.//g')
+      isName=$(echo $tmp | awk -F- '{print $1}')-$(echo ${tmp##*-})
+      tmp=$(date)
+      sed -i -e "s;__ISNAME__;$isName;g" -e "s;__UDPBASE64__;$UDPBASE64;g" \
+        deploy/*override.yml
+      sed -i -e "s;__ISNAME__;$isName;g" -e "s;__IMAGE__;$IMAGE;g" -e "s;__TIME__;$tmp;g" \
+        deploy/*deploy.yml
+      sed -i -e "s;__ISNAME__;$isName;g" -e "s;__MESHHOST__;$MESHHOST;g" \
+        deploy/*virtualserv.yml
+
+      for f in deploy/*.yml ; do cat $f; oc apply -f $f; done
+  needs:
+    - job: ace-build-image
+      artifacts: true
+      optional: true
+    - job: prepare-override
+      artifacts: true
+      optional: true
+  dependencies:
+    # - prepare-ace-build-bar
+    # - ace-build-bar
+    - ace-build-image
+    - prepare-override
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'dev' && $FLAG_DEPLOY_GCP == 'true'
+
+
+unit-test:
+  stage: test
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  script:
+    - echo "Hola mundo"
+    - env
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: ace-build-image
+      artifacts: true
+      optional: true
+  artifacts:
+    reports:
+      dotenv: build.env
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-default, branch-default]
+
+
+
+
+
+# deploy-dev:
+#   stage: build
+#   image: buildah
+#   tags:
+#     - $RUNNER_DOCKER #$RUNNER_SHELL
+#   script:
+#     - |
+#       #!/bin/sh
+#       curl --request POST \
+#         --insecure \
+#         --form token=$CI_JOB_TOKEN \
+#         --form ref=main \
+#         https://lnxocpgit1.dev.ocp.banorte.com:5443/api/v4/projects/1036/trigger/pipeline
+#   rules:
+#     - if: $CI_COMMIT_BRANCH == 'dev'
+
+
+
+
+prepare-release:
+  stage: release
+  image: $BUILDAH_IMAGE
+  # image: buildah
+  tags:
+    - $RUNNER_DOCKER #$RUNNER_SHELL
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - |
+      #!/bin/sh
+      env
+      a=$(echo -n $(grep -oPm1 "(?<=<artifactId>)[^<]+" < pom.xml)"_"$(grep -oPm1 "(?<=<version>)[^<]+" < pom.xml) | tr [:upper:] [:lower:])
+      v=$(echo -n $(grep -oPm1 "(?<=<version>)[^<]+" < $(grep -oPm1 "(?<=<module>)[^<]+" < pom.xml)/pom.xml))
+      tmp=$(echo $a | sed -e 's/_/-/g' -e 's/\.//g')
+      isName=$(echo $tmp | awk -F- '{print $1}')-$(echo ${tmp##*-})
+      echo "ISNAME="$isName >> build.env
+      echo "ISNAME=$isName"
+      echo "ARTIFACT="$a >> build.env
+      echo "ARTIFACT=$a"
+      echo "VERSION="$v >> build.env
+      echo "VERSION=$v"
+      echo "MESHHOST="$MESHHOST >> build.env
+      echo "MESHHOST=$MESHHOST"
+  artifacts:
+    reports:
+      dotenv: build.env
+  rules:
+    - if: $CI_COMMIT_BRANCH != 'dev'
+
+
+deploy_int:
+  stage: release
+  image: $BUILDAH_IMAGE
+  # image: buildah
+  tags:
+    - $RUNNER_DOCKER #$RUNNER_SHELL
+  variables:
+    GIT_STRATEGY: clone
+  allow_failure: true
+  script:
+    - |
+      #!/bin/sh
+      echo "ISNAME=$isName"
+      echo "ARTIFACT=$a"
+      echo "VERSION=$v"
+      echo "MESHHOST=$MESHHOST"
+      curl --request POST \
+        --insecure \
+        --form token=$CI_JOB_TOKEN \
+        --form ref=main \
+        --form "variables[ARTIFACT]=$ARTIFACT" \
+        --form "variables[VERSION]=$VERSION" \
+        --form "variables[ISNAME]=$ISNAME" \
+        --form "variables[MESHHOST]=$MESHHOST" \
+        --form "variables[FLAG_DEPLOY_GCP]=$FLAG_DEPLOY_GCP" \
+        https://lnxocpgit1.dev.ocp.banorte.com:5443/api/v4/projects/1033/trigger/pipeline
+    # TODO CAMBIAR POR $CI_API_V4_URL
+  needs:
+    - prepare-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'qa'
+    # - if: $CI_COMMIT_BRANCH == 'int'
+
+
+deploy_pre:
+  stage: release
+  image: $BUILDAH_IMAGE
+  # image: buildah
+  tags:
+    - $RUNNER_DOCKER #$RUNNER_SHELL
+  variables:
+    GIT_STRATEGY: clone
+  allow_failure: true
+  script:
+    - |
+      #!/bin/sh
+      curl --request POST \
+        --insecure \
+        --form token=$CI_JOB_TOKEN \
+        --form ref=main \
+        --form "variables[ARTIFACT]=$ARTIFACT" \
+        --form "variables[VERSION]=$VERSION" \
+        --form "variables[ISNAME]=$ISNAME" \
+        --form "variables[MESHHOST]=$MESHHOST" \
+        --form "variables[FLAG_DEPLOY_GCP]=$FLAG_DEPLOY_GCP" \
+        https://lnxocpgit1.dev.ocp.banorte.com:5443/api/v4/projects/1034/trigger/pipeline
+  needs:
+    - prepare-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'pre'
+
+
+deploy_stage:
+  stage: release
+  image: $BUILDAH_IMAGE
+  # image: buildah
+  tags:
+    - $RUNNER_DOCKER #$RUNNER_SHELL
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - |
+      #!/bin/sh
+      curl --request POST \
+        --insecure \
+        --form token=$CI_JOB_TOKEN \
+        --form ref=main \
+        --form "variables[ARTIFACT]=$ARTIFACT" \
+        --form "variables[VERSION]=$VERSION" \
+        --form "variables[ISNAME]=$ISNAME" \
+        --form "variables[MESHHOST]=$MESHHOST" \
+        https://lnxocpgit1.dev.ocp.banorte.com:5443/api/v4/projects/1035/trigger/pipeline
+  needs:
+    - prepare-release
+  rules:
+    - if: $CI_COMMIT_BRANCH == 'main'
+
+

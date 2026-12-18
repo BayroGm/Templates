@@ -1,0 +1,16 @@
+# Se genera el template, para reducir lineas, en quay y openshift es el mismo job.
+# Staging debe existir despues de merge de DEV a QA
+# Release debe existir despues del merge de QA a prod y ser el mismo que latest
+.pull-image:
+  script: | 
+    echo -e "======== Pull Registry $NAME ======== "
+    echo "U:$USER URL:$REGISTRY P:${PASS}"
+    
+    podman login -u "$USER" "$REGISTRY" -p $PASS --tls-verify=false
+    echo "Imagen => $TAG "
+    podman pull $TAG --tls-verify=false 
+  tags:
+    - $RUNNER_DOCKER 
+  # Runner con podman, docker 
+
+

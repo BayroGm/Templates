@@ -1,0 +1,50 @@
+.Tenable:
+  image: 
+    name: quay.ocp.banorte.com/base/tenable/cloud-security-scanner:latest
+    pull_policy: always
+  stage: test
+  variables:
+    TENABLE_API_TOKEN: $TENABLE_API_TOKEN
+    TENABLE_API_URL: https://us.app.ermetic.com
+    TENABLE_CODE_BRANCH: $CI_COMMIT_BRANCH
+    TENABLE_CODE_COMMIT_HASH: $CI_COMMIT_SHA
+    TENABLE_CODE_COMMIT_USER: $CI_COMMIT_AUTHOR
+    TENABLE_CODE_REPOSITORY_URL: $CI_REPOSITORY_URL
+    TENABLE_PIPELINE_RUN_ID: $CI_PIPELINE_ID
+    TENABLE_PIPELINE_RUN_TRIGGER: $CI_PIPELINE_SOURCE
+    TENABLE_PIPELINE_RUN_URL: $CI_PIPELINE_URL
+  script: 
+    - |
+      if [[ -z ${TENABLE_DISABLE} ]]; then 
+          echo "si aplica escaneo de IMAGEN TENABLE";  
+      else 
+          echo "no aplica escaneo de IMAGEN TENABLE"; 
+          exit 0;
+      fi;
+
+    - ls -lstra 
+    - ls $TARBALLDIR
+    # - tenable container-image scan --help
+    - tenable container-image scan 
+          --archive-path ./tarballs/scan_this_tarball.tar
+          --no-color
+          --server-certificate-validation-enabled false
+          --output-file-name tenable-scanning-report
+          --output-path .
+    # - tenable container-image scan 
+    #       --archive-path ./tarballs/scan_this_tarball.tar
+    #       --no-color
+    #       --silent
+    #       --server-certificate-validation-enabled false
+    #       --output-file-name tenable-scanning-report
+    #       --output-path .
+    - ls -lstra 
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    when: on_success
+    # reports:
+    #   container_scanning: gl-container-scanning-report.json
+    paths:   
+        - "*.json"
+  retry: 2

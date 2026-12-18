@@ -1,0 +1,21 @@
+.unit-test-nuget-dotnet:
+  image: mcr.microsoft.com/dotnet/sdk:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: fetch
+  script : 
+    - if [[ -z ${PATH_SOLUTION} ]]; then
+    -   dotnet test --no-restore
+    - else
+    -   dotnet test $PATH_SOLUTION --no-restore
+    - fi;
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    paths:
+      - packages
+    expire_in: 180 days
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true

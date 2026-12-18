@@ -1,0 +1,9 @@
+.trigger-dag:
+  #stage: trigger
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  script:
+    # - gcloud auth activate-service-account --key-file=$GCP_SA_KEY
+    - gcloud composer environments list --project=${PROJECT_ID} --locations=${LOCATION}
+  tags:
+    - $RUNNER_DOCKER

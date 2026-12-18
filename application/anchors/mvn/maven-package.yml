@@ -1,0 +1,272 @@
+.build-mvn-quarkus:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:
+    - echo ".build-mvn-quarkus"
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+
+    - java -version
+    - ls -lstrah
+  script: |
+
+    # Verifica si el archivo mvnw existe
+    if [ -f ./mvnw ]; then
+      
+      ./mvnw clean
+      ./mvnw -v
+      ./mvnw package -q -Dmaven.test.skip=true
+    else
+      echo "El archivo mvnw no existe en el directorio actual.";
+      mvn clean
+      mvn -v
+      mvn package -q -Dmaven.test.skip=true
+    fi
+
+    echo $JAVA_HOME    
+
+    ls target -lstrah > /dev/null || echo "No existe el directorio target"
+    ls -lstrah 
+    echo "Success Package!! "
+
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/maven:3.8-openjdk-${BUILD_IMAGE_VERSION}-slim
+  interruptible: true
+  needs:
+    - job: prepare
+      optional: false
+  artifacts:
+    when: always
+    expire_in: 180 days
+    paths:
+      - target/
+  tags:
+    - $RUNNER_DOCKER
+
+.build-mvn-quarkus-nt:
+  stage: build
+  
+  #image: quay.ocp.banorte.com/base/ubi8/podman #le falta jdk
+  # image: quay.ocp.banorte.com/base/cicd/mandrel:oracle-17 # Propia de oracle
+  # image: quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-21 # Original 
+  # image: quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-17 # Original pero falla por dependencia
+  image: $BUILD_IMAGE
+  before_script:
+    - echo ".build-mvn-quarkus-nt"
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+
+    - java -version 2> /dev/null
+    - ls -lstrah
+  script:   
+    - echo "INFO - Se requiere el uso de mvn wrapper, carpeta y binario mvnw"
+    - pwd
+    - ls -lstrah
+
+    #- mvn install
+    # - ./mvnw -v
+    #https://github.com/quarkusio/quarkus/issues/26835
+    # Por si no tiene el plugin - ./mvnw -B org.apache.maven.plugins:maven-dependency-plugin:3.1.2:go-offline
+    # - ./mvnw package -Dnative -DskipTests
+    - echo $CI_PROJECT_DIR
+    - echo $M2_HOME
+    - echo $MAVEN_CONFIG
+    - echo $JAVA_OPTS
+    - |
+      if [ -f ./mvnw ]; then
+        ./mvnw -v
+        ./mvnw clean
+        ./mvnw package -Pnative -DskipTests
+      else
+        mvn -v
+        mvn clean
+        mvn package -Pnative -DskipTests
+      fi
+    # - ./mvnw clean
+    # - ./mvnw -v
+    # - ./mvnw package -Dnative -Dquarkus.native.container-build=true
+    # - ./mvnw package -Pnative -DskipTests
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch
+    BUILD_IMAGE: quay.ocp.banorte.com/base/mandrel-openjdk-21
+  interruptible: true
+  needs:
+    - job: prepare
+      optional: false
+  artifacts:
+    when: always
+    expire_in: never
+    paths:
+      - target/
+  tags:
+    - $RUNNER_DOCKER
+
+.build-mvn-java:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:
+    - echo ".build-mvn-java"
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+
+    - java -version
+    - ls -lstrah
+  script: |
+
+    # Verifica si el archivo mvnw existe
+    if [ -f ./mvnw ]; then
+      
+      ./mvnw clean
+      ./mvnw -v
+      ./mvnw package -Dmaven.test.skip=true
+    else
+      echo "El archivo mvnw no existe en el directorio actual.";
+      mvn clean
+      mvn -v
+      mvn package -Dmaven.test.skip=true
+    fi
+
+    echo $JAVA_HOME    
+
+    ls target -lstrah > /dev/null || echo "No existe el directorio target"
+    ls -lstrah 
+    echo "Success Package!! "
+
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/maven:3.8-openjdk-${BUILD_IMAGE_VERSION}-slim
+  interruptible: true
+  needs:
+    - job: prepare
+      optional: false
+  artifacts:
+    when: always
+    expire_in: never
+    paths:
+      - config/
+      - PropertiesFiles/
+      - target/
+  tags:
+    - $RUNNER_DOCKER
+
+.build-mvn-spring-nt:
+  stage: build
+  
+  #image: quay.ocp.banorte.com/base/ubi8/podman #le falta jdk
+  # image: quay.ocp.banorte.com/base/cicd/mandrel:oracle-17 # Propia de oracle
+  # image: quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-21 # Original 
+  # image: quay.io/quarkus/ubi-quarkus-mandrel-builder-image:jdk-17 # Original pero falla por dependencia
+  image: $BUILD_IMAGE
+  before_script:
+    - echo ".build-mvn-spring-nt"
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+
+    - java -version 2> /dev/null
+    - ls -lstrah
+  script:   
+    - echo "INFO - Se requiere el uso de mvn wrapper, carpeta y binario mvnw"
+    - pwd
+    - ls -lstrah
+
+    #- mvn install 
+    - ./mvnw -v
+    #https://github.com/quarkusio/quarkus/issues/26835
+    # Por si no tiene el plugin - ./mvnw -B org.apache.maven.plugins:maven-dependency-plugin:3.1.2:go-offline
+    # - ./mvnw package -Dnative -DskipTests 
+    
+    - ./mvnw -Pnative native:compile
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/mandrel:jdkgit
+  interruptible: true
+  needs:
+    - job: prepare
+      optional: false
+  artifacts:
+    when: always
+    expire_in: never
+    paths:
+      - target/
+  tags:
+    - $RUNNER_DOCKER

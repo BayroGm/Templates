@@ -1,0 +1,29 @@
+.deploy-flutter:
+  image: $BUILD_IMAGE_VERSION
+  stage: build
+  variables:
+    BUILD_IMAGE_VERSION: quay.ocp.banorte.com/base/flutter:latest-zip
+    GIT_STRATEGY: fetch
+    SECURE_FILES_DOWNLOAD_PATH: '.'
+  script :
+    - echo "Pendiente configuracion de despliegue de artefactos"
+    - ls -l
+    - |
+      if [ -f "pubspec.yaml" ]; then
+        echo "Existe el archivos pubspec.yaml"
+        zip -r ${CI_PROJECT_NAME}.zip .
+        unzip -t ${CI_PROJECT_NAME}.zip
+        ls -l
+        curl -v -u ${NEXUS_USER}:${NEXUS_PASS} --upload-file ${CI_PROJECT_NAME}.zip ${NEXUS_URL_REPOSITORY}
+      else
+        echo "No existe el archivos pubspec.yaml"
+      fi;
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+    - job: build
+      artifacts: true
+      optional: true
+  allow_failure: true

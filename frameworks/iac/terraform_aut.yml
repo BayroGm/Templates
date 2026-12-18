@@ -1,0 +1,16 @@
+stages:
+  - trigger
+  - build
+  - test
+  - deploy
+  
+variables:
+
+  # Variables para escaneos
+  APPLY_SAST_SCA: "true"
+  APPLY_SECRETS: "true"
+  APPLY_CONTAINER: "false"
+  APPLY_DAST: "false"
+
+include:
+  - local: /frameworks/framework_base.yml

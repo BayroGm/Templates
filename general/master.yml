@@ -1,0 +1,15 @@
+include:
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/auditoria.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+
+  # General Quay
+  - local: /general/quay/master.yml
+  - local: /general/podman/build-image.yml
+  #- local: /general/podman/push-images-environments.yml
+
+  # Security
+  - local: /security/master.yml
+  

@@ -1,0 +1,91 @@
+#image: lnxocpgit1.dev.ocp.banorte.com:5050/asm_factory/base_images/serverjre:8-ol7-mvn
+image: quay.ocp.banorte.com/base/cicd/asm/serverjre:8-ol7-mvn
+
+include:
+    - local: '/security/appscan/dast_remote.yml'
+    - local: '/security/checkmarx/checkmarx-anchor.yml'
+    - local: /general/gitlab/default-rules.yml
+    - local: /general/gitlab/rules-temporal.yml
+
+variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+# cache:
+#     paths:
+#         - .m2/repository
+#     key: "$CI_COMMIT_REF_NAME"
+
+stages:
+    - build
+    - test
+    - deploy
+    
+build:
+    stage: build
+    tags:
+        - $RUNNER_DOCKER
+    before_script:
+        - echo "Build stage, openshift-deploy-mc"
+        - echo "CI_COMMIT_BRANCH $CI_COMMIT_BRANCH"
+        - if [ "$CI_COMMIT_BRANCH" = "main" ]; then export ENVIRONMENT=main; elif  [[ "$CI_COMMIT_BRANCH" = "qa" ||  "$CI_COMMIT_BRANCH" = "QA" ]]; then export ENVIRONMENT=QA; else export ENVIRONMENT=dev; fi
+        #Esto no es cambiado por el script
+        - NEXUS_REPO_MVN_ENVIRONMENT="$NEXUS_SERVER/repository/asm-mvn-$ENVIRONMENT"
+        - echo "ENVIRONMENT $ENVIRONMENT"
+        - echo "$MAVEN_SETTINGS_XML" > $CI_PROJECT_DIR/settings.xml
+        - echo "REPOID = $Nexus_REPO_ID"
+    script:
+        - sh $UPDATE_POM
+        # Cambiar el (Ambiente en el POM adicional a lo que hace el script. )
+        - sed -i "s|$Nexus_REPO_MVN_|$NEXUS_REPO_MVN_ENVIRONMENT|g" $CI_PROJECT_DIR/settings.xml
+        - cat $CI_PROJECT_DIR/settings.xml
+        - mvn clean 
+        - mvn -v
+        - mvn -s $CI_PROJECT_DIR/settings.xml install -Dmaven.test.skip=true
+    artifacts:
+        paths:
+            - $CI_PROJECT_DIR/*/target/
+            - $CI_PROJECT_DIR/*/pom.xml
+            - $CI_PROJECT_DIR/pom.xml
+            - $CI_PROJECT_DIR/settings.xml
+        expire_in: 180 days
+
+unit-test:
+    stage: build
+    tags:
+        - $RUNNER_DOCKER
+    script:
+        - echo "Test stage"
+        - mvn -s $CI_PROJECT_DIR/settings.xml test
+    artifacts:
+        when: always
+        reports:
+            junit:
+                - $CI_PROJECT_DIR/*/target/surefire-reports/TEST-*.xml            
+        expire_in: never
+    allow_failure: true
+    
+deploy:
+    stage: deploy
+    tags:
+        - $RUNNER_DOCKER
+    only:
+        - main
+        - QA
+        - dev
+    script:
+        - echo "Deploy stage - openshift-deploy-asm"
+        - echo "Nexus_REPO_MVN $Nexus_REPO_MVN"
+        - echo "Nexus_REPO_MVN_ $Nexus_REPO_MVN_"
+        - mvn -s $CI_PROJECT_DIR/settings.xml deploy -Dmaven.test.skip=true
+    artifacts:
+        when: always
+        paths:
+        - target/
+
+# DAST AppScan MR:
+#     extends: .AppscanRemote
+#     stage: caja-negra
+    
+sast-checkmarx-scan:
+    extends: .sast-checkmarx-scan
+    stage: test

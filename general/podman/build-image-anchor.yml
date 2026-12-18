@@ -1,0 +1,428 @@
+.ScriptPrevioBuildImage:
+  script: | 
+
+    echo -e "${INFO} DOCKERFILE ${TXT_CLEAR}";
+    echo -e "\e[0Ksection_start:`date +%s`:show_dockerfile[collapsed=true]\r\e[0KDOCKERFILE CONTENT";
+    if [[ -z ${DOCKER_PATH} ]]; then
+      if [[ -z ${DOCKER_FILE} ]]; then
+        cat Dockerfile
+      else
+        cat $DOCKER_FILE
+      fi;
+    else
+      if [[ -z ${DOCKER_FILE} ]]; then
+        cat $DOCKER_PATH/Dockerfile
+      else
+        cat $DOCKER_PATH/$DOCKER_FILE
+      fi;
+    fi;
+    echo -e "\e[0Ksection_end:`date +%s`:show_dockerfile\r\e[0K"
+    
+    echo "Contenido de la carpeta previo al build image";
+    ls -lstrah
+
+    NAME_VERSION=$(echo $CI_COMMIT_REF_NAME | sed "s|/|-|g");
+    
+    echo -e "======== Build & Push Registry ======== " 
+    if [[ $NAME_VERSION == "dev" ]]; then
+      TAG_VERSION_NUEVA="development";
+    elif [[ $NAME_VERSION == "qa" ]]; then
+    TAG_VERSION_NUEVA="staging";
+    elif [[ $NAME_VERSION =~ "golden-image-refresh" ]]; then
+      TAG_VERSION_NUEVA="golden-image-refresh";
+    elif [[ $NAME_VERSION != "dev" && $NAME_VERSION != "qa"  && $NAME_VERSION != "main" ]]; then
+      TAG_VERSION_NUEVA="$NAME_VERSION";
+    fi; 
+    echo "La imagen tendrá como tag lo siguiente:$TAG_VERSION_NUEVA"
+    
+.ScriptAfterBuildImage:
+  script: |
+
+    echo -e "Imagen a construir; $URL_IMAGE_NAME";  
+    # Guardar imagen contruida para el paso del depliegue, sin necesidad de hacer push en otro paso, a quay, openshift.
+    echo "CI_REGISTRY_IMAG_QUAY=$URL_IMAGE_NAME" >> build.env
+    echo "CI_REGISTRY_IMAG_QUAY_WITHOUT_TAG=$URL_IMAGE_NAME_WITHOUT_TAG" >> build.env 
+    
+
+      if [[ $CONTAINER_SCAN == "tenable" ]]; then
+        TARBALLDIR="./tarballs"
+        echo "TARBALLDIR=$TARBALLDIR" >> build.env
+        mkdir -p $TARBALLDIR
+
+        echo "Se guarda la imagen como archivo .tar"
+        buildah push $URL_IMAGE_NAME docker-archive:$TARBALLDIR/scan_this_tarball.tar
+        cat build.env;
+      fi
+
+
+
+.ScriptAfterBuildImagePodman:
+  script: |
+
+    echo -e "Imagen a construir; $URL_IMAGE_NAME";  
+    # Guardar imagen contruida para el paso del depliegue, sin necesidad de hacer push en otro paso, a quay, openshift.
+    echo "CI_REGISTRY_IMAG_QUAY=$URL_IMAGE_NAME" >> build.env 
+    echo "CI_REGISTRY_IMAG_QUAY_WITHOUT_TAG=$URL_IMAGE_NAME_WITHOUT_TAG" >> build.env
+    
+
+      if [[ $CONTAINER_SCAN == "tenable" ]]; then
+        TARBALLDIR="./tarballs"
+        echo "TARBALLDIR=$TARBALLDIR" >> build.env
+        mkdir -p $TARBALLDIR
+
+        echo "Se guarda la imagen como archivo .tar"
+        podman push $URL_IMAGE_NAME docker-archive:$TARBALLDIR/scan_this_tarball.tar
+        cat build.env;
+      fi
+
+
+# Notas
+# - No puede hacer escritura en el vsf /var/lib   - $RUNNER_DOCKER
+.BuildImagePodman:
+  stage: build
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  interruptible: true
+  variables:
+    GIT_STRATEGY: fetch
+    DOCKER_FILE: Dockerfile
+    TAG_VERSION_NUEVA: development
+  before_script: 
+    - !reference [.ScriptPrevioBuildImage, script]
+  script:  
+    - podman system prune -fa
+    - |
+      if [[ $IGNORE_DOCKER_AUTH == "true" ]]; then
+        echo "Se ignora login a Docker"
+      else
+        echo "Login Docker"
+        podman login --format=v2s2 --tls-verify=false -u ${DOCKER_USER} -p "${DOCKER_PASS}"  docker.io || echo "Error login docker.io";
+      fi;
+    # - podman login --tls-verify=false -u ${DOCKER_USER} -p "${DOCKER_PASS}"  docker.io || echo "Error login docker.io";
+    - |
+      if [[ $AUT_VERSIONES == "true" && ! $CI_COMMIT_BRANCH =~ "ft-" && !  $CI_COMMIT_BRANCH =~ "golden-image-refresh" ]]; then
+        echo "Versionamiento automático"
+        URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$VERSION_ACTUAL";
+        echo "TAG_VERSION_DYNAMIC_VALUES=$VERSION_ACTUAL" >> build.env
+      else
+        echo "Versionamiento manual"
+        URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$LAST_VERSION-$TAG_VERSION_NUEVA";
+        echo "TAG_VERSION_DYNAMIC_VALUES=$LAST_VERSION-$TAG_VERSION_NUEVA" >> build.env
+      fi;
+      URL_IMAGE_NAME_WITHOUT_TAG="$QUAY_REGISTRY/$CI_PROJECT_NAME";
+    - echo $CI_ID_HOPEX
+    - echo "TAG_VERSION_NUEVA=$TAG_VERSION_NUEVA" >> build.env 
+    - |
+      if [[ $CI_ONLY_DEPLOY == "true" ]]; then
+        echo "REDESPLIEGUE DE LA MISMA VERSIÓN"; 
+        exit 0;
+      fi;
+    - podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY" || echo "Error login quay $QUAY_REGISTRY";
+    - if [[ -z ${DOCKER_PATH} ]]; then
+    - podman build --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE} .
+    - else
+    - podman build --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE} ${DOCKER_PATH}
+    - fi;
+    # - podman build --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE} . 
+    - SHA256=$(podman inspect --format '{{.Digest}}' $URL_IMAGE_NAME)
+    - echo "El SHA256 de la imagen después del BUILD es $SHA256"
+    - echo ${DOCKER_PATH}
+    - echo ${URL_IMAGE_NAME}
+    - podman push --tls-verify=false --format=v2s2  $URL_IMAGE_NAME
+    - |
+      # Tags adicionales cuando las variables estén definidas
+      if [[ -n "${IMAGE_TAG_SHA_COMMIT:-}" ]]; then
+        echo "Creando tag adicional con IMAGE_TAG_SHA_COMMIT: $IMAGE_TAG_SHA_COMMIT"
+        URL_IMAGE_NAME_SHA_COMMIT="$QUAY_REGISTRY/$CI_PROJECT_NAME:$IMAGE_TAG_SHA_COMMIT"
+        podman tag $URL_IMAGE_NAME $URL_IMAGE_NAME_SHA_COMMIT
+        podman push --tls-verify=false --format=v2s2 $URL_IMAGE_NAME_SHA_COMMIT
+        echo "Imagen también pusheada con tag SHA: $IMAGE_TAG_SHA_COMMIT"
+      fi
+      
+      IMAGE_TAG_APP_VERSION="${IMAGE_TAG_APP_VERSION:-${VERSION_ACTUAL:-}}"
+
+      if [[ -n "${IMAGE_TAG_APP_VERSION:-}" ]]; then
+        echo "Creando tag adicional con IMAGE_TAG_APP_VERSION: $IMAGE_TAG_APP_VERSION"
+
+        URL_IMAGE_NAME_APP_VERSION="$QUAY_REGISTRY/$CI_PROJECT_NAME:$IMAGE_TAG_APP_VERSION"
+
+        echo "URL_IMAGE_NAME_APP_VERSION=$URL_IMAGE_NAME_APP_VERSION"
+
+        podman tag "$URL_IMAGE_NAME" "$URL_IMAGE_NAME_APP_VERSION"
+        podman push --tls-verify=false "$URL_IMAGE_NAME_APP_VERSION"
+
+        echo "Imagen también pusheada con tag APP VERSION: $URL_IMAGE_NAME_APP_VERSION"
+
+        echo "URL_IMAGE_NAME_APP_VERSION=$URL_IMAGE_NAME_APP_VERSION" >> build.env
+
+        # A partir de aquí APP_VERSION será la imagen principal
+        URL_IMAGE_NAME="$URL_IMAGE_NAME_APP_VERSION"
+
+        echo "URL_IMAGE_NAME actualizado a: $URL_IMAGE_NAME"
+      fi
+
+      # Seleccionar qué tag será usado por el resto del flujo
+      case "${MANAGER_VERSION_NORMALIZED:-}" in
+
+        gitcommitsha)
+          if [[ -n "${URL_IMAGE_NAME_SHA_COMMIT:-}" ]]; then
+            URL_IMAGE_NAME="$URL_IMAGE_NAME_SHA_COMMIT"
+            echo "Estrategia seleccionada: gitcommitsha"
+            echo "URL_IMAGE_NAME actualizado a: $URL_IMAGE_NAME"
+          fi
+          ;;
+
+        sourceversion)
+          if [[ -n "${URL_IMAGE_NAME_APP_VERSION:-}" ]]; then
+            URL_IMAGE_NAME="$URL_IMAGE_NAME_APP_VERSION"
+            echo "Estrategia seleccionada: sourceversion"
+            echo "URL_IMAGE_NAME actualizado a: $URL_IMAGE_NAME"
+          fi
+          ;;
+
+        aut_versiones)
+          echo "Estrategia seleccionada: aut_versiones"
+          echo "Se conserva URL_IMAGE_NAME: $URL_IMAGE_NAME"
+          ;;
+
+        "")
+          echo "MANAGER_VERSION_NORMALIZED no está definida."
+          echo "Se conserva URL_IMAGE_NAME: $URL_IMAGE_NAME"
+          ;;
+
+        *)
+          echo "WARNING: MANAGER_VERSION_NORMALIZED=${MANAGER_VERSION_NORMALIZED}"
+          echo "Valor no reconocido."
+          echo "Se conserva URL_IMAGE_NAME: $URL_IMAGE_NAME"
+          ;;
+      esac
+    - echo "Se elimina la imagen local para obtener sha256 de QUAY"
+    - podman rmi $URL_IMAGE_NAME
+    - podman pull --tls-verify=false $URL_IMAGE_NAME 2> /dev/null
+    - SHA256POST=$(podman inspect --format '{{.Digest}}' $URL_IMAGE_NAME)
+    - echo "El SHA256 de la imagen después del PULL es $SHA256POST"
+    - echo "SHA256POST=$SHA256POST" >> build.env 
+    - echo "URL_IMAGE_NAME=$URL_IMAGE_NAME" >> build.env 
+    - export SHA256POST
+    - !reference [.ScriptAfterBuildImagePodman, script]
+    - !reference [.trazabilidadSha, script]
+    - echo "Limpieza filesystem"
+    - podman system prune -fa
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 180 days
+  tags:
+    - $RUNNER_DOCKER 
+  retry: 1
+
+## ANTES .buildImagePodman -> $RUNNER_PODMAN
+  
+
+# Contruir imagen en runner, para posterior actualizar en el registry correspondiente. (Requisito registry gitlab)
+# Esta imagen es la que pasara a los ambientes.
+.BuildImage:
+  stage: build
+  image: quay.ocp.banorte.com/base/cicd/buildah
+  interruptible: true
+  variables:
+    GIT_STRATEGY: fetch
+    # Buildah config
+    STORAGE_DRIVER: vfs 
+    BUILDAH_FORMAT: oci 
+    BUILDAH_ISOLATION: chroot #Es más seguro, especialmente en entornos multiusuario o CI/CD.
+    DOCKER_FILE: Dockerfile
+    TAG_VERSION_NUEVA: development
+  before_script: 
+    - !reference [.ScriptPrevioBuildImage, script]
+  script: 
+    - ERROR="\e[91m" && INFO="\e[95m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+    - mkdir -p tarballs dist 
+    - df -h 
+    - |
+      if [[ $IGNORE_DOCKER_AUTH == "true" ]]; then
+        echo "Se ignora login a Docker"
+      else
+        echo "Login Docker"
+        buildah login --tls-verify=false -u ${DOCKER_USER} -p "${DOCKER_PASS}" docker.io
+      fi;
+    # - buildah login --tls-verify=false -u ${DOCKER_USER} -p "${DOCKER_PASS}" docker.io 
+    #- rm -rf /var/tmp/build.txt 2> /dev/null || echo "No se pudo eliminar el archivo build.txt el que asigna el espacio...";
+    - |
+      if [[ $AUT_VERSIONES == "true" && ! $CI_COMMIT_BRANCH =~ "ft-" && !  $CI_COMMIT_BRANCH =~ "golden-image-refresh" || -n "${MANAGER_VERSION_NORMALIZED:-}" ]]; then
+        echo "Versionamiento automático"
+        URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$VERSION_ACTUAL";
+        echo "TAG_VERSION_DYNAMIC_VALUES=$VERSION_ACTUAL" >> build.env
+      else
+        echo "Versionamiento manual"
+        URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$LAST_VERSION-$TAG_VERSION_NUEVA";
+        echo "TAG_VERSION_DYNAMIC_VALUES=$LAST_VERSION-$TAG_VERSION_NUEVA" >> build.env
+      fi;
+    - URL_IMAGE_NAME_WITHOUT_TAG="$QUAY_REGISTRY/$CI_PROJECT_NAME";
+    # - URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$LAST_VERSION-$TAG_VERSION_NUEVA";
+    - echo "TAG_VERSION_NUEVA=$TAG_VERSION_NUEVA" >> build.env 
+    - |
+      if [[ $CI_ONLY_DEPLOY == "true" ]]; then
+        echo "REDESPLIEGUE DE LA MISMA VERSIÓN"; 
+        exit 0;
+      fi;
+    - buildah login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY" || echo "Error login quay $QUAY_REGISTRY";
+    
+    - echo "La imagen base es '$BASE_IMAGE' para está contrucción si el dockerfile tiene BASE_IMAGE como Argumento de construcción."
+    
+    - if [ -n "$BASE_IMAGE" ]; then 
+    -   BUILD_ARGS_DOCKER+="--build-arg BASE_IMAGE=$BASE_IMAGE "
+    -   echo -e "${INFO}Se utilizara el siguiente argumento $BUILD_ARGS_DOCKER ${TXT_CLEAR}";
+    - fi;
+
+    - if [[ -z ${DOCKER_PATH} ]]; then
+    - echo "$BUILD_ARGS_DOCKER"
+    - echo "$URL_IMAGE_NAME"
+    - buildah bud $BUILD_ARGS_DOCKER --ulimit nofile=4096:4096 --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE} . 
+    - else
+    - buildah bud $BUILD_ARGS_DOCKER --ulimit nofile=4096:4096 --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE} ${DOCKER_PATH} 
+    - fi;
+    # - buildah bud --ulimit nofile=4096:4096 --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE} 
+    - SHA256=$(buildah inspect --format '{{.FromImageDigest}}' $URL_IMAGE_NAME)
+    - echo -e "El SHA256 de la imagen después del BUILD es ${INFO} $SHA256 ${TXT_CLEAR}"
+    - echo -e "${DOCKER_PATH}"
+    - echo -e "${URL_IMAGE_NAME}"
+    - buildah push --tls-verify=false  $URL_IMAGE_NAME #2> /dev/null
+    - |
+      # Tags adicionales cuando las variables estén definidas
+      if [[ -n "${IMAGE_TAG_SHA_COMMIT:-}" ]]; then
+        echo "Creando tag adicional con IMAGE_TAG_SHA_COMMIT: $IMAGE_TAG_SHA_COMMIT"
+        URL_IMAGE_NAME_SHA_COMMIT="$QUAY_REGISTRY/$CI_PROJECT_NAME:$IMAGE_TAG_SHA_COMMIT"
+        buildah tag $URL_IMAGE_NAME $URL_IMAGE_NAME_SHA_COMMIT
+        buildah push  --tls-verify=false $URL_IMAGE_NAME_SHA_COMMIT
+        echo "Imagen también pusheada con tag SHA: $IMAGE_TAG_SHA_COMMIT"
+      fi
+      
+      if [[ -n "${IMAGE_TAG_APP_VERSION:-}" ]]; then
+        echo "Creando tag adicional con IMAGE_TAG_APP_VERSION: $IMAGE_TAG_APP_VERSION"
+        URL_IMAGE_NAME_APP_VERSION="$QUAY_REGISTRY/$CI_PROJECT_NAME:$IMAGE_TAG_APP_VERSION"
+        buildah tag $URL_IMAGE_NAME $URL_IMAGE_NAME_APP_VERSION
+        buildah push --tls-verify=false $URL_IMAGE_NAME_APP_VERSION
+        echo "Imagen también pusheada con tag APP VERSION: $IMAGE_TAG_APP_VERSION"
+      fi
+    - echo "Se elimina la imagen local para obtener sha256 de QUAY"
+    # container=$(buildah from ${URL_IMAGE_NAME})
+    # mnt=$(buildah mount $container)
+    # cp -r $mnt/app/dist ./dist
+    - |
+      if [[ $ARTIFACTS == "true" ]]; then
+        echo "SE CREA UN CONTENEDOR DE LA IMAGEN RECIEN CREADA"
+        echo ${URL_IMAGE_NAME}      
+      fi;
+
+
+       # Seleccionar qué tag será usado por el resto del flujo
+      case "${MANAGER_VERSION_NORMALIZED:-}" in
+
+        gitcommitsha)
+          if [[ -n "${URL_IMAGE_NAME_SHA_COMMIT:-}" ]]; then
+            URL_IMAGE_NAME="$URL_IMAGE_NAME_SHA_COMMIT"
+            echo "Estrategia seleccionada: gitcommitsha"
+            echo "URL_IMAGE_NAME actualizado a: $URL_IMAGE_NAME"
+          fi
+          ;;
+
+        sourceversion)
+          if [[ -n "${URL_IMAGE_NAME_APP_VERSION:-}" ]]; then
+            URL_IMAGE_NAME="$URL_IMAGE_NAME_APP_VERSION"
+            echo "Estrategia seleccionada: sourceversion"
+            echo "URL_IMAGE_NAME actualizado a: $URL_IMAGE_NAME"
+          fi
+          ;;
+
+        aut_versiones)
+          echo "Estrategia seleccionada: aut_versiones"
+          echo "Se conserva URL_IMAGE_NAME: $URL_IMAGE_NAME"
+          ;;
+
+        "")
+          echo "MANAGER_VERSION_NORMALIZED no está definida."
+          echo "Se conserva URL_IMAGE_NAME: $URL_IMAGE_NAME"
+          ;;
+
+        *)
+          echo "WARNING: MANAGER_VERSION_NORMALIZED=${MANAGER_VERSION_NORMALIZED}"
+          echo "Valor no reconocido."
+          echo "Se conserva URL_IMAGE_NAME: $URL_IMAGE_NAME"
+          ;;
+      esac
+
+    - buildah rmi $URL_IMAGE_NAME
+    - buildah pull --tls-verify=false $URL_IMAGE_NAME 2> /dev/null
+    - SHA256POST=$(buildah inspect --format '{{.FromImageDigest}}' $URL_IMAGE_NAME)
+    - echo -e "${WARNING} El SHA256 de la imagen después del PULL es ${SUCCESS} $SHA256POST ${TXT_CLEAR}"
+    - echo "SHA256POST=$SHA256POST" >> build.env 
+    - echo "URL_IMAGE_NAME=$URL_IMAGE_NAME" >> build.env
+    - export SHA256POST
+    - export URL_IMAGE_NAME
+    - !reference [.ScriptAfterBuildImage, script]
+    - !reference [.trazabilidadSha, script]
+
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 180 days
+    paths:
+      - tarballs/
+      - dist/
+  tags:
+    - $RUNNER_DOCKER
+  retry: 1
+
+# Contruir imagen en runner, para posterior actualizar en el registry correspondiente. (Requisito registry gitlab)
+# Esta imagen es la que pasara a los ambientes.
+.BuildImageLocal:
+  stage: build
+  image: quay.ocp.banorte.com/base/cicd/buildah
+  interruptible: true
+  variables:
+    GIT_STRATEGY: fetch
+    # Buildah config
+    STORAGE_DRIVER: vfs
+    BUILDAH_FORMAT: oci
+    BUILDAH_ISOLATION: chroot #Es más seguro, especialmente en entornos multiusuario o CI/CD.
+    # Build configuracion
+    DOCKER_FILE: Dockerfile
+    TAG_VERSION_NUEVA: development
+  before_script: 
+    - !reference [.ScriptPrevioBuildImage, script]
+  script: 
+    - echo "Imagen a construir $URL_IMAGE_NAME"
+    - buildah bud --ulimit nofile=4096:4096 --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f ${DOCKER_FILE}     
+    - buildah push $URL_IMAGE_NAME oci-archive:./image.tar:$URL_IMAGE_NAME
+    - !reference [.ScriptAfterBuildImage, script]
+  artifacts:
+        paths:
+            - $CI_PROJECT_DIR/*tar
+  tags:
+    - $RUNNER_DOCKER 
+  retry: 1
+  
+
+
+.trazabilidadSha:
+  script: | 
+
+    json='{
+    "titulo": "Trazabilidad de imagenes",
+    "canal": "sha",
+    "notificacion": "teams",
+    "application": "'"$CI_PROJECT_NAMESPACE"'",
+    "project_name": "'"$CI_PROJECT_NAME"'",
+    "project_id": '"$CI_PROJECT_ID"',
+    "branch": "'"$CI_COMMIT_REF_NAME"'",
+    "build_created_at": "'"$CI_JOB_STARTED_AT"'",
+    "repository_url": "'"$CI_PROJECT_URL"'",
+    "sha_commit": "'"$CI_COMMIT_SHA"'",
+    "sha_imagen": "'"$SHA256POST"'",
+    "imagen": "'"$URL_IMAGE_NAME"'",
+    }'
+    echo "$json" > request.json
+    echo "SHA256POST    $SHA256POST"
+    echo "URL_IMAGE_NAME    $URL_IMAGE_NAME"
+    cat request.json
+    curl --request POST --data "@request.json" -H "Content-Type:application/json" "$URL_POWERAPP" -k 

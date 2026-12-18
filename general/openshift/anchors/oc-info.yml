@@ -1,0 +1,35 @@
+.oc-info:
+  script: |
+
+    # Info service
+
+    if [[ -n $NO_EXPOSE_ROUTE  ]]; then
+      echo "NO_EXPOSE_ROUTE active";
+    else
+      echo -e " ${INFO} ROUTE ${TXT_CLEAR} ";    
+      oc describe route $OC_DEPLOY  --namespace $OC_NAMESPACE 2> /dev/null | grep Requested ;  
+    fi;    
+
+    oc get ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY 2> /dev/null;
+    echo -e " ${INFO} ROLLOUT HISTORY ${TXT_CLEAR} ";
+    
+    oc rollout history ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY  --namespace $OC_NAMESPACE 2> /dev/null;
+
+    echo "Deployments";
+    echo -e "\e[0Ksection_start:`date +%s`:openshift_deployments[collapsed=true]\r\e[0KINFO DEPLOYMENTS"
+        oc get dc 2> /dev/null && oc get deployments 2> /dev/null
+    echo -e "\e[0Ksection_end:`date +%s`:openshift_deployments\r\e[0K"
+
+    echo "Describe";
+    echo -e "\e[0Ksection_start:`date +%s`:openshift_describe[collapsed=true]\r\e[0KINFO DESCRIBE DEPLOYMENT"
+        oc describe ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY --namespace $OC_NAMESPACE
+    echo -e "\e[0Ksection_end:`date +%s`:openshift_describe\r\e[0K"
+
+    # Info
+    echo "IS";
+    echo -e "\e[0Ksection_start:`date +%s`:images_openshift[collapsed=true]\r\e[0KIMAGES STEAMS ";
+        oc get is --namespace $OC_NAMESPACE
+    echo -e "\e[0Ksection_end:`date +%s`:images_openshift\r\e[0K"
+
+    # Save detail deployment or dc
+    oc get ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY -o json --namespace $OC_NAMESPACE > deployment.json 2> /dev/null || echo "Error get deploy "

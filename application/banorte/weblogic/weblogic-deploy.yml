@@ -1,0 +1,216 @@
+# TODO
+# Seprarar weblogic/ocrinterno , tomar el server de credentials.yml
+# Agarrar la versión de "tag" $LAST_VERSION
+
+
+variables:
+  version: "1.0"
+  #PROYECT_NAME: "bnt-biometria-ocr-ops"
+  NEXUS_PATH: "$PROYECT_NAME/nexusScripts"
+  #IMAGE_NAME: "$QUAY_REGISTRY/weblogic/$PROYECTO:1.220923"  
+  ORGANIZATION: "weblogic"
+  #IMAGE_BASE: "wls:12.2.1.4_bundle220711"
+  #IMAGE_DOMAIN: "ocrinterno"
+  OC_NAMESPACE: "biometria-ocr-lift-shift-l1"
+include:
+  - local: /general/gitlab/prepare.yml
+  - local: /general/openshift/login.yml
+  - local: /security/appscan/dast.yml
+  - local: /security/clair/clair-anchor.yml
+  - local: /general/quay/credentials.yml
+
+stages: # List of stages for jobs, and their order of execution
+  
+  - descarga-repo
+  - archivefile
+  - pull-image
+  - wlsimage
+  - push-image
+  - create-resources
+  - deploy
+  - label
+
+# cache:
+#   - key: "nexus"
+#     paths:
+#       - $NEXUS_PATH
+#   - key:
+#       files:
+#         - wlsdomain.zip
+
+before_script: |
+  REGISTRY_SERVER="default-route-openshift-image-registry.apps.dev-1.ocp.banorte.com"
+  AMBIENTE="dev"
+  if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+    REGISTRY_SERVER=$REGISTRY_SERVER_PRD_C6
+    AMBIENTE="prd"
+  elif [[ $CI_COMMIT_BRANCH == "qa" ]]; then 
+    REGISTRY_SERVER=$REGISTRY_SERVER_PRE_C1
+    AMBIENTE="pre"
+    AB="pre"
+    RS=$REGISTRY_SERVER_PRE_C1
+  fi;    
+  echo "El ambiente de contrucción es $REGISTRY_SERVER";
+  echo "El ambiente de contrucción es $AMBIENTE";
+  TAG=$(date +%y%m%d)
+  IMAGE_NAME="$QUAY_REGISTRY/weblogic/$PROYECTO:$TAG"
+
+Nexus Artifacts:
+  stage: descarga-repo
+  tags:
+    - $RUNNER_DOCKER 
+  script:
+    - bash $NEXUS_PATH/downloadArtefactosNexus.bash
+    - ls -ltrR $NEXUS_PATH/wlsdeploy
+    - echo $CI_PROJECT_NAMESPACE
+
+Build Archivefile: 
+  #  only:
+  #    - main
+  stage: archivefile
+  variables:
+    ARTIFACTS_PATH: "$PROYECT_NAME/imageArtifacts/"
+  script:
+    - DIRECTORIO_ACTUAL=$(dirname $0)
+    - rsync $NEXUS_PATH/wlsdeploy/ $ARTIFACTS_PATH/wlsdeploy
+    - ls -ltrhR $NEXUS_PATH/wlsdeploy/
+    - cd $NEXUS_PATH
+    - zip -r wlsdomain.zip wlsdeploy/
+    - ls -l wlsdomain.zip
+  tags:
+    - $RUNNER_DOCKER 
+
+Build Pull:
+  stage: pull-image
+  #extends: .oc-login  
+  script:
+    # Tomar la información del tag  de git
+    - echo "Imprimir información de tag"
+    - echo "VERSION = $LAST_VERSION";
+    - echo "CI_COMMIT_TAG = $CI_COMMIT_TAG"
+
+    # Logearse a openshift, para obtener la  imagen base de contrucción.
+    - podman login -u DevSecOps -p $OPENSHIFT_TOKEN $REGISTRY_SERVER
+    - echo "El ambiente de contrucción es $REGISTRY_SERVER";
+    #- podman pull $REGISTRY/$ORGANIZATION/$IMAGE_BASE
+    - podman pull $REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_BASE
+    
+  tags:
+    - $RUNNER_DOCKER 
+
+Build Image:
+  stage: wlsimage
+  variables:
+    BINARIES_PATH: "media/"
+    CUSTOMCONFIG_PATH: "$PROYECT_NAME/customConfig/"
+  script: |
+      
+      echo "El ambiente de contrucción es $REGISTRY_SERVER"
+      echo "Generando imagen de WLS..."
+      export JAVA_HOME=/usr/
+      ls -l $NEXUS_PATH/wlsdomain.zip
+
+      # Cambiar propiedades by ambiente
+      #AMBIENTE="dev"
+      #if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+      #  AMBIENTE="prd"
+      #elif [[ $CI_COMMIT_BRANCH == "qa" ]]; then 
+      #  AMBIENTE="pre"
+      #fi;          
+      #echo "El ambiente de contrucción es $AMBIENTE";
+
+      # Ejecutar imagetool.sh
+      imagetool.sh cache addInstaller --type wdt --version 2.3.2 --path $BINARIES_PATH/weblogic-deploy.zip
+      imagetool.sh update \
+        --fromImage=$REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_BASE \
+        --tag=$REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_DOMAIN:$TAG \
+        --additionalBuildCommands=$PROYECT_NAME/imageArtifacts/additional.txt --additionalBuildFiles=$CUSTOMCONFIG_PATH/$AMBIENTE/cacerts \
+        --wdtArchive=$NEXUS_PATH/wlsdomain.zip --wdtDomainHome=/u01/domain/$DomainName --wdtModelOnly --wdtVersion=2.3.2 --type=wls
+  tags:
+    - $RUNNER_DOCKER 
+
+push-image:
+  stage: build
+  #extends: .oc-login
+  script:
+    - echo "El RS es --> $RS"
+    - echo "El ambiente de contrucción es $REGISTRY_SERVER"
+    - podman images
+    # Respaldo imagen gitlab
+    - podman login -u "$CI_REGISTRY_USER" "$CI_REGISTRY" -p $CI_REGISTRY_PASSWORD --tls-verify=false
+    - echo $REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_DOMAIN:$TAG $CI_PROJECT_NAMESPACE:$LAST_VERSION
+    #- podman tag $REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_DOMAIN:$TAG $CI_PROJECT_NAMESPACE:$LAST_VERSION    
+    #- podman push $CI_PROJECT_NAMESPACE:$LAST_VERSION --tls-verify=false  
+    
+    # Upload image quay (for scanning)
+    #- podman login -u $QUAY_USER -p $QUAY_PASS $QUAY_SERVER
+    - podman tag $REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_DOMAIN:$TAG $IMAGE_NAME 2> /dev/null || echo -e "${WARNING}Error al tagear imagen ${TXT_CLEAR}";      
+    #- podman push $IMAGE_NAME --tls-verify=false 2> /dev/null || echo -e "${WARNING}Error al subir a quay ${TXT_CLEAR}";
+
+    - echo "El ambiente de contrucción es $REGISTRY_SERVER";
+    - podman login -u DevSecOps -p $OPENSHIFT_TOKEN $REGISTRY_SERVER
+    - podman push $REGISTRY_SERVER/$OC_NAMESPACE/$IMAGE_DOMAIN:$TAG    
+  tags:
+    - $RUNNER_DOCKER 
+
+Create Secrets:
+  stage: create-resources
+  ##extends: .oc-login
+  script:
+
+    #AMBIENTE="dev"
+    #if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+    #  AMBIENTE="prd"
+    #elif [[ $CI_COMMIT_BRANCH == "qa" ]]; then 
+    #  AMBIENTE="pre"
+    #fi;    
+    - !reference [.oc-login, before_script]
+    - echo "El ambiente es $AMBIENTE";
+    - echo "esta es --> $AB"
+    - bash $PROYECT_NAME/openshiftArtifacts/CRD/$AMBIENTE/cluster1/domain1/create_k8s_secrets.sh
+  tags: 
+    - $RUNNER_DOCKER 
+
+Create Configmap:
+  stage: create-resources
+  #Se comenta porque borra mis variables que define previamente en before scripts
+  ##extends: .oc-login
+  script:
+    - !reference [.oc-login, before_script]
+    - oc -n $OC_NAMESPACE delete cm bioocrwls-wdt-config-map --ignore-not-found
+    - oc -n $OC_NAMESPACE create cm bioocrwls-wdt-config-map --from-file $PROYECT_NAME/openshiftArtifacts/configMap/wdt/$AMBIENTE/cluster1/domain1/
+  tags:
+    - $RUNNER_DOCKER 
+
+Deploy Domain:
+  stage: deploy
+  #extends: .oc-login
+  script:
+    - !reference [.oc-login, before_script]
+    - oc -n $OC_NAMESPACE delete domain bioocrwls --ignore-not-found
+    - oc -n $OC_NAMESPACE apply -f $PROYECT_NAME/openshiftArtifacts/CRD/$AMBIENTE/cluster1/domain1/wko-domain.yaml
+  tags:
+    - $RUNNER_DOCKER 
+
+Label Domain:
+  stage: label
+  #extends: .oc-login
+  script:
+    - !reference [.oc-login, before_script]
+    - oc -n $OC_NAMESPACE label domain bioocrwls openshift.clusterName=cluster1-qa
+  tags:
+    - $RUNNER_DOCKER 
+
+Container Scanning Clair:
+  stage: .post
+  variables:
+    TAG: latest
+    GIT_STRATEGY: none 
+  extends: .Clair
+  before_script:
+    - QUAY_REPOSITORY="weblogic/$IMAGE_DOMAIN"
+  needs: 
+    - job: push-image
+      optional: true
+  rules:
+    - if: $OC_DEPLOY_NAME == "weblogic-operator"   

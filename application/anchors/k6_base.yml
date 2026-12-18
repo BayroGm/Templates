@@ -1,0 +1,9 @@
+.k6-base:
+  stage: deploy
+  image: grafana/k6:latest
+  variables:
+    INSUMOS_REPO: "https://access-token:${ACCESS_TOKEN}@${DOMINIO_BAN}/${PATH_REPO_HELM}/insumos_k6.git"
+  before_script:
+    - git config --global http.sslVerify false
+    - git clone "$INSUMOS_REPO" repo_values
+    - test -d repo_values/${CI_PROJECT_NAME}

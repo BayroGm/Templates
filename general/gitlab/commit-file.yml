@@ -1,0 +1,128 @@
+.commit-file:
+  stage: build
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  script:
+ ## PARAMETROS QUE SE OCUPAN (NOMBRE_ARCHIVO,RUTA_ARCHIVO,BRANCH,CONTENT_COMMIT,CONTENT,REPOSITORIO)
+
+
+    - |
+      if [[ "$ejecutarfile" == "true" ]]; then
+      echo "se omite"
+      else
+        echo "🔧 Inicializando variables..."
+
+        FILE_NAME="$NOMBRE_ARCHIVO"
+        FILE_PATH="$RUTA_ARCHIVO"
+        FILE_FULL_PATH="$FILE_PATH/$FILE_NAME"
+        FILE_FULL_PATH=$(echo "$FILE_FULL_PATH" | sed 's|^/||')
+        ENCODED_PATH=$(printf '%s' "$FILE_FULL_PATH" | jq -s -R -r @uri)
+        
+        if [ -z "$REPOSITORIO" ]; then
+          REPOSITORIO="$CI_PROJECT_ID"
+        fi
+
+        echo "Archivo $FILE_NAME"
+        echo "Ruta $FILE_PATH"
+        echo "Branch $BRANCH"
+
+        # ================================
+        # 🔍 VALIDAR SI EXISTE RAMA
+        # ================================
+        echo "🔍 Validando si existe la rama..."
+
+        BRANCH_CHECK=$(curl --silent --header "PRIVATE-TOKEN: $ACCESS_TOKEN" -k \
+          "$CI_API_V4_URL/projects/$REPOSITORIO/repository/branches/$BRANCH")
+        echo "BRANCH.."
+        echo "$BRANCH_CHECK" 
+
+        BRANCH_EXISTS=$(echo "$BRANCH_CHECK" | jq -r --arg BR "$BRANCH" 'select(.name == $BR) | .name')
+
+        if [ -n "$BRANCH_EXISTS" ]; then
+          echo "La rama existe"
+        else
+          echo "La rama NO existe"
+        fi
+
+        if [[ -z "$BRANCH_EXISTS" || "$BRANCH_EXISTS" == *404* ]]; then
+          echo "⚠️ Rama no existe → creando..."
+
+          curl --request POST \
+            --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+            -k \
+            "$CI_API_V4_URL/projects/$REPOSITORIO/repository/branches?branch=$BRANCH&ref=main"
+
+          echo "✅ Rama creada"
+        else
+          echo "✅ Rama ya existe, $BRANCH_EXISTS <"
+        fi
+
+        # ================================
+        # 🔍 BUSCAR ARCHIVO
+        # ================================
+        echo "🔍 Buscando archivo..."
+        echo "$CI_API_V4_URL/projects/$REPOSITORIO/repository/files/$ENCODED_PATH?ref=$BRANCH"
+        RESPONSE=$(curl --silent --header "PRIVATE-TOKEN: $ACCESS_TOKEN" -k \
+          "$CI_API_V4_URL/projects/$REPOSITORIO/repository/files/$ENCODED_PATH?ref=$BRANCH")
+
+
+        # ================================
+        # ✅ SI EXISTE → MODIFICAR
+        # ================================
+        
+        if echo "$RESPONSE" | jq -e '.file_path' > /dev/null 2>&1; then
+
+
+          echo "✅ Archivo encontrado → modificando"
+
+          JSON_PAYLOAD=$(jq -n \
+            --arg branch "$BRANCH" \
+            --arg content "$CONTENT" \
+            --arg msg "$CONTENT_COMMIT" \
+            '{
+              branch: $branch,
+              content: $content,
+              commit_message: $msg
+            }')
+
+          curl --request PUT \
+            --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            -k \
+            --data "$JSON_PAYLOAD" \
+            "$CI_API_V4_URL/projects/$REPOSITORIO/repository/files/$ENCODED_PATH"
+
+          echo "✅ Archivo modificado + commit OK"
+
+        else
+
+          # ================================
+          # ❌ NO EXISTE → CREAR
+          # ================================
+          echo "⚠️ Archivo no existe → creando"
+
+          JSON_PAYLOAD=$(jq -n \
+            --arg branch "$BRANCH" \
+            --arg content "$CONTENT" \
+            --arg msg "Create $FILE_NAME" \
+            '{
+              branch: $branch,
+              content: $content,
+              commit_message: $msg
+            }')
+
+          echo "$CI_API_V4_URL/projects/$REPOSITORIO/repository/files/$ENCODED_PATH"
+          echo echo $JSON_PAYLOAD
+
+          curl --request POST \
+            --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+            --header "Content-Type: application/json" \
+            -k \
+            --data "$JSON_PAYLOAD" \
+            "$CI_API_V4_URL/projects/$REPOSITORIO/repository/files/$ENCODED_PATH"
+
+
+          echo "✅ Archivo creado + commit OK"
+
+        fi
+       FINALIZADO_COMMIT_FILE="true"
+      fi

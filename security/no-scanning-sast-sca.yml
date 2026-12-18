@@ -1,0 +1,18 @@
+no-scanning:
+  stage: test
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  script:
+    - curl -o gl-dependency-scanning-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsca.json/raw?ref=main"
+    - curl -o gl-sast-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsast.json/raw?ref=main"
+    - ls -lstrah
+  artifacts:
+    when: always
+    reports:
+      sast: gl-sast-report.json
+      dependency_scanning: gl-dependency-scanning-report.json
+    paths:   
+      - gl-dependency-scanning-report.json
+      - gl-sast-report.json
+  tags: 
+    - $RUNNER_DOCKER

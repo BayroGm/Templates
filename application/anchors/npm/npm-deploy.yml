@@ -1,0 +1,77 @@
+.deploy-npm:
+  image: quay.ocp.banorte.com/golden/nodejs-${BUILD_IMAGE_VERSION}
+  variables:
+    GIT_STRATEGY: clone
+    CI: "false"
+    BUILD_IMAGE_VERSION: 18
+  stage: build
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  script:
+    echo "test"
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 180 days
+    paths:
+      - www/
+
+.deploy-npm-angular:
+  extends: .deploy-npm
+
+.deploy-npm-react:
+  extends: .deploy-npm
+
+.deploy-npm-express:
+  extends: .deploy-npm
+
+.deploy-npm-vue:
+  extends: .deploy-npm
+
+
+.rev-deploy-npm:
+  image: quay.ocp.banorte.com/golden/nodejs-${BUILD_IMAGE_VERSION}
+  stage: build
+  variables:
+    GIT_STRATEGY: clone
+    CI: "false"
+    BUILD_IMAGE_VERSION: 18
+  # cache:
+  #   key: "angular"
+  #   paths:
+  #     - node_modules/
+  #     - public/
+  #     - vendor/
+    #policy: pull-push
+  script:
+    - echo "Generar .npmrc con credenciales de nexus ";
+    #- echo "registry=http://15.128.127.18:8081/repository/npm-registry/_auth=YXNtLWJhbm9ydGU6dGVtcDRub3c=" > $HOME/.npmrc
+    
+    - echo "Realizar la instalación de dependencias";
+    #- npm install --package-lock-only --loglevel=error
+    - npm install --loglevel=error
+    
+    - npm config set registry http://registry.npmjs.org
+    - npm install --loglevel=error
+    - npm publish --verbose 
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: never
+    paths:
+      - www/
+      - dist/
+  needs:
+    - job: prepare
+      optional: true
+  after_script:
+    - echo "Build finish"
+    - ls www -lstr
+  rules:
+    - if: $CI_COMMIT_BRANCH != null && $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "qa"  && $CI_PIPELINE_SOURCE != 'merge_request_event'
+  tags:
+    - $RUNNER_DOCKER
+

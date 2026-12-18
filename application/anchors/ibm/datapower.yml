@@ -1,0 +1,113 @@
+.dp-update:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/helm:latest 
+  variables:
+    GIT_DEPTH: 0 # Necesario para que git diff funcione correctamente
+    DATAPOWER_API_URL: $DATAPOWER_API_URL
+    DATAPOWER_PATH: "%DATAPOWER_PATH"
+    DOMAIN: "$DOMAIN"
+  before_script:
+    - git config --global http.sslVerify false
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+  script: 
+    - git config --global http.sslVerify false
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - git fetch origin
+    
+    # - if [ "$CI_COMMIT_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+    # -     CHANGED_FILES=$(git diff --name-only "$CI_COMMIT_BEFORE_SHA" "$CI_COMMIT_SHA")
+    # - else
+    # -     echo "No hay commit anterior válido. Detectando archivos modificados localmente."
+    # -     CHANGED_FILES=$(git status --porcelain | awk '{print $2}')
+    # - fi
+    - echo "Path $DATAPOWER_PATH";
+    - ERROR="\e[91m" && INFO="\e[95m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+
+    # Verificar si es un commit de fusión para usar HEAD^1
+    # Un commit es de fusión si tiene más de un padre.
+    - NUM_PARENTS=$(git rev-list --parents -n 1 $CI_COMMIT_SHA | wc -w)
+
+    - |
+      if [ "$NUM_PARENTS" -gt 2 ]; then 
+        echo "Es un commit de fusión ($CI_COMMIT_SHA)."
+        MODIFIED_FILES=$(git diff --name-only --diff-filter=ACDMRT $CI_COMMIT_SHA^1 $CI_COMMIT_SHA)
+      elif [ "$NUM_PARENTS" -eq 2 ] && git rev-parse --verify $CI_COMMIT_SHA^1 &>/dev/null; then
+        echo "Es un commit regular no-merge ($CI_COMMIT_SHA)."
+        MODIFIED_FILES=$(git diff --name-only --diff-filter=ACDMRT $CI_COMMIT_SHA^1 $CI_COMMIT_SHA)
+      else
+        MODIFIED_FILES=$(git show --name-only --format=%n $CI_COMMIT_SHA)
+      fi
+
+    - echo "Archivos modificados $MODIFIED_FILES";
+
+    - FILES_TO_DEPLOY=$(echo "$MODIFIED_FILES" | grep -E '\.xml$|\.xsl$|\.xslt$' || true)
+
+    - echo "  DeployUrlServer DP= $DATAPOWER_API_URL " 
+
+    - echo "  Path= $DATAPOWER_PATH  " 
+
+    
+    - echo "Archivos a pasar a DP:$FILES_TO_DEPLOY"
+    - |
+       for FILE in $FILES_TO_DEPLOY; do
+       echo "Procesando archivo: $FILE"
+
+       if [[ ! -s "$FILE" ]]; then
+        echo "Archivo $FILE no existe o está vacío, se omite."
+        continue
+       fi
+
+       ENCODED_XML=$(base64 -w 0 "$FILE")
+
+       CARGAR_ARCHIVO=$(cat <<EOF
+       <?xml version="1.0" ?>
+       <env:Envelope xmlns:env="http://schemas.xmlsoap.org/soap/envelope/">
+       <env:Body>
+       <dp:request domain="${DOMAIN}" xmlns:dp="http://www.datapower.com/schemas/management">
+       <dp:set-file name="local:///${DATAPOWER_PATH}/$(basename "$FILE")">$ENCODED_XML</dp:set-file>
+       </dp:request>
+       </env:Body>
+       </env:Envelope>
+       EOF
+       );
+
+
+       echo "$CARGAR_ARCHIVO" > "DataPower-Request-$FILE";
+       echo "Solicitando a Datapower actualizar $DATAPOWER_PATH/$FILE";
+       
+       #Falla por la longitud c
+       RESPONSE=$(curl -X POST -u "$DATAPOWER_USER:$DATAPOWER_PASSWORD" -k -H "Content-Type:text/xml" -d "@DataPower-Request-$FILE" "$DATAPOWER_API_URL");
+       CURL_STATUS=$? # Capture the exit status of curl
+
+       echo "Raw DataPower Response:"
+       echo "$RESPONSE"
+
+       echo "---"
+
+       # Check if curl itself failed (e.g., connection error, bad URL)
+       if [ $CURL_STATUS -ne 0 ]; then
+          echo "Despliegue fallido: curl no pudo conectarse o hubo un error de red."
+          echo "Código de salida de curl: $CURL_STATUS"
+          exit 1
+       fi
+
+       # Validate the response content for "OK"
+       if echo "$RESPONSE" | grep -q "OK"; then
+          echo -e "${INFO} ${BOLD} Despliegue exitoso: La respuesta de DataPower contiene 'OK'. ${TXT_CLEAR}"
+       else
+          echo -e "${ERROR} ${BOLD} Despliegue fallido: La respuesta de DataPower NO contiene 'OK'. ${TXT_CLEAR}"
+          exit 1
+       fi
+       
+       #curl -X POST -u "$DATAPOWER_USER:$DATAPOWER_PASSWORD" -k -H "Content-Type:text/xml" --data-binary "@DataPower-Request-$FILE" "$DATAPOWER_API_URL";
+
+       #Falla qu eesta mal formada la soliicud 
+       #curl -X POST -u "$DATAPOWER_USER:$DATAPOWER_PASSWORD" -k -H "Content-Type:text/xml" -F "file=@DataPower-Request-$FILE" "$DATAPOWER_API_URL" ;
+
+       done
+       
+  tags:
+    - $RUNNER_DOCKER 
+
+
+

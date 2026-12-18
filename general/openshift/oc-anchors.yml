@@ -1,0 +1,72 @@
+#  DEFINE: DEPLOY CONTAINER REGISTRY 
+include:
+  - local: /general/openshift/anchors/oc-init.yml
+  - local: /general/openshift/anchors/oc-new-app.yml  # Scalar a 1
+  - local: /general/openshift/anchors/oc-labels.yml   # Asignar labels /annotations
+  - local: /general/openshift/anchors/oc-config.yml 
+  - local: /general/openshift/anchors/oc-info.yml       
+  - local: /general/openshift/anchors/oc-stop.yml      # Scalar a 0
+  - local: /general/openshift/anchors/oc-delete.yml    # Eliminar app
+  - local: /general/openshift/anchors/oc-rollback.yml  # Camio de ruta
+  - local: /general/openshift/anchors/oc-get-route.yml # Obtener ruta principal para mostrarla en log y guardarla
+
+variables:
+  OC_DEPLOYMENT_TYPE: dc
+
+.OcNewApp:
+  variables:
+    GIT_STRATEGY: none
+  stage: deploy
+  retry: 2
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  script:  
+    - !reference [.oc-login,      before_script] # Logeo y Creación del Secret
+    - !reference [.oc-init,       script] 
+    
+    - !reference [.oc-new-app,    script]
+    - !reference [.oc-config,     script]
+
+    - !reference [.oc-labels,     script]
+    - !reference [.oc-info,       script]
+    - !reference [.oc-get-route,  script]
+
+.OcRollback:
+  extends: .oc-login
+  stage: .post
+  retry: 1
+  allow_failure: true
+  tags:
+    - $RUNNER_DOCKER
+  script:  
+    - !reference [.oc-login,      before_script]
+    - !reference [.oc-rollback,   script]
+    # - !reference [.oc-rollback-blue-green,   script] //HABILITAR PARA BLUE GREEN
+    - !reference [.oc-labels,     script]
+    - !reference [.oc-info,       script]
+    - !reference [.oc-get-route,  script]  
+
+.OcStop:
+  extends: .oc-login
+  stage: .post
+  retry: 1
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  script:  
+    - !reference [.oc-login,   before_script]
+    - !reference [.oc-stop,    script]
+    - echo -e " ${WARNING} ($OC_DEPLOY) ${TXT_CLEAR} ${BOLD} DEPLOY STOP ${TXT_CLEAR} ";
+
+.OcDelete:
+  stage: .post
+  retry: 1
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  script:  
+    - !reference [.oc-login,     before_script]
+    - !reference [.oc-delete,    script]
+    - echo -e " ${WARNING} ($OC_DEPLOY_NAME) ${TXT_CLEAR} ${BOLD} DEPLOY DELETE ${TXT_CLEAR} ";
+  

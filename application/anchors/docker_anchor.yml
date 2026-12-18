@@ -1,0 +1,49 @@
+.deploy-docker:
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  stage: build
+  variables:
+  script : 
+    - echo "Pendiente configuracion de despliegue de artefactos"
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true
+
+
+
+
+.build-docker:
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: none
+  script: 
+    - echo "No requiere construcción"
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: true
+  allow_failure: true
+
+
+
+
+
+
+
+.unit-test-docker:
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: none
+  script : 
+    - echo "No requiere cambio"  
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true

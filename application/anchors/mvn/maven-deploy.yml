@@ -1,0 +1,90 @@
+.deploy-mvn-quarkus:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:  
+    - pwd
+    
+    - if [ -z ${SETTINGS} ]; then
+    -    echo "SETTINGS variable missing"
+    -  else   [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+    -  fi;
+
+    - if [ -z ${MAVEN_SETTINGS_XML} ]; then
+    -      echo "MAVEN_SETTINGS_XML variable missing"
+    -  else   echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+    - fi;
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty"
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+    
+    - java -version
+  #   - export PATH=/home/gitlab-runner/graalvm/bin:$PATH
+  #   - export JAVA_HOME=/home/gitlab-runner/graalvm
+  script: 
+    - if [ -f ./mvnw ]; then
+    -  ./mvnw deploy -Dmaven.test.skip=true
+    - else
+    -   echo "El archivo mvnw no existe en el directorio actual."
+    -   mvn deploy -Dmaven.test.skip=true
+    - fi;
+  after_script:
+    - echo "Success Deploy!!"
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: clone
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/maven:3.8-openjdk-${BUILD_IMAGE_VERSION}-slim
+  needs:
+    - job: prepare
+      optional: false
+    - job: build
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+.deploy-mvn-spring-nt:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:  
+    # - pwd
+    # - |
+    #   if [ -z ${SETTINGS} ]; then
+    #     echo "SETTINGS variable missing"
+    #   else
+    #     [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+    #   fi;
+
+    # - |
+    #   if [ -z ${MAVEN_SETTINGS_XML} ]; then
+    #       echo "MAVEN_SETTINGS_XML variable missing"
+    #   else
+    #       echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+    #   fi
+      
+    # - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    # - cat ~/.m2/settings.xml || echo "settings empty";
+    # - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+    
+    # - java -version
+  #   - export PATH=/home/gitlab-runner/graalvm/bin:$PATH
+  #   - export JAVA_HOME=/home/gitlab-runner/graalvm
+  script:
+    # - mvn deploy -Dmaven.test.skip=true
+    - echo "Pendiente"
+  after_script:
+    - echo "Success Deploy!!"
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: clone
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/maven:3.8-openjdk-${BUILD_IMAGE_VERSION}-slim
+  needs:
+    - job: prepare
+      optional: false
+    - job: build
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER

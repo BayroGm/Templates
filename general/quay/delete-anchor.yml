@@ -1,0 +1,89 @@
+.debug-images:
+  stage: deploy
+  image:
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  interruptible: true
+  script: |
+
+      flagEqual=false
+      arrayBranches=(${PROTECTED_BRANCHES//,/ })
+
+      curl -o commit-merge.json --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/repository/commits/${CI_COMMIT_SHA}/merge_requests" -k
+      jq '[.[] | {state, target_branch, source_branch}]' commit-merge.json > commit-merge1.json
+      
+      echo -e "\e[0Ksection_start:$(date +%s):commits_json[collapsed=true]\r\e[0KMerges "
+      cat commit-merge1.json
+      echo -e "\e[0Ksection_end:$(date +%s):commits_json\r\e[0K"
+
+
+      length=$(jq length commit-merge.json)
+
+      if [[ $length -eq 0 ]]; then
+        echo "El commit $CI_COMMIT_SHA no corresponde a un merge request"
+        echo "La imagen de la rama $CI_COMMIT_BRANCH se esta DESPLEGANDO actualmente"
+        # echo "KEEP_SOURCE_DEP=true" >> build.env
+        flagEqual=true
+      else
+        echo "Se encontraron $length merges"
+        length=$((length - 1))
+        for i in $(seq 0 $length); do
+          state=$(jq -r ".[$i].state" commit-merge.json)
+          source_branch=$(jq -r ".[$i].source_branch" commit-merge.json)
+          target_branch=$(jq -r ".[$i].target_branch" commit-merge.json)
+          if [[ "$state" == "merged" ]]; then
+
+            echo "El Merge $source_branch -> $target_branch se ha completado"
+
+            if [[ "$target_branch" == "$CI_COMMIT_BRANCH" && "$TARGET_BRANCH_FT" == "$CI_COMMIT_BRANCH" ]]; then
+              echo "El commit  $CI_COMMIT_SHA proviene de un merge hacia la rama actual $CI_COMMIT_BRANCH"
+              # flagEqual=false
+              for branch in "${arrayBranches[@]}"; do
+                if [[ "$source_branch" == "$branch" ]]; then
+                  flagEqual=true
+                  break
+                fi
+              done
+
+              if [[ $flagEqual == true ]]; then
+                echo "Se MANTIENE imagen de rama $source_branch"
+              else
+                echo "Se ELIMINA imagen de rama $source_branch"
+                echo "BRANCH_FT=$source_branch" >> build.env
+                TAG_VERSION_NUEVA=$(echo $source_branch | sed "s|/|-|g")
+                TAG="$LAST_VERSION-$TAG_VERSION_NUEVA"
+                URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$TAG"
+                
+                echo "Imagen a eliminar $URL_IMAGE_NAME"
+                
+                URL="${QUAY_SERVER}api/v1/repository/${QUAY_ORGANIZATION}/${CI_PROJECT_NAME}/tag/${TAG}"
+                echo $URL
+                response=$(curl --write-out "%{http_code}" -s -k -X DELETE -H "Authorization:Bearer ${QUAY_APP_TOKEN}" $URL)
+                if [[ $response == *"404"* ]]; then
+                  echo "No se encontro el tag de la imagen a eliminar"
+                fi
+ 
+              fi
+
+              # echo "KEEP_SOURCE_DEP=$flagEqual" >> build.env
+
+              break # se rompe el bucle ya que se encontro la rama origen correspondiente
+
+            else
+              echo "El merge correspondiente al commit $CI_COMMIT_SHA apunta a la rama $target_branch , rama diferente a la actual "
+              flagEqual=true
+            fi
+          else
+            echo "Merge encontrado $source_branch -> $target_branch no valido para depuracion"
+            flagEqual=true
+            # echo "KEEP_SOURCE_DEP=true" >> build.env
+          fi
+        done 
+      fi
+
+      echo "KEEP_SOURCE_DEP=$flagEqual" >> build.env
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: true
+      artifacts: true

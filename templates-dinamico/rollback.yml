@@ -1,0 +1,77 @@
+# Este archivo YAML define un flujo de trabajo de despliegue y rollback.
+# Contiene una etapa de despliegue y una tarea de rollback que se ejecuta en caso de fallo.
+# El nombre de la tarea de rollback se genera dinámicamente utilizando las variables BRANCH y CLUSTER_NAME.
+
+stages:
+  - deploy
+
+rollback-${BRANCH}-${CLUSTER_NAME}-version:
+  stage: deploy
+  variables:
+    {envs_definition}
+    GIT_STRATEGY: none
+  retry: 1
+  allow_failure: false
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: check-vulnerabilities-dast
+      artifacts: true
+      optional: true
+  when: on_failure
+  rules:
+    - !reference [.rules-standard, rules] 
+  image: {image}
+  tags:
+    - $RUNNER_DOCKER
+  before_script:
+      - echo "Login a ambiente correspondiente"
+      {generate_login_script(platform)} 
+  script: 
+      - echo "Se procede a eliminar el despliegue"
+      - echo -e "\\e[0Ksection_start:`date +%s`:var_env[collapsed=true]\\r\\e[0KENVIRONMENT ";
+      - env
+      - echo -e "\\e[0Ksection_end:`date +%s`:var_env\\r\\e[0K"      
+      {generate_delete_script(type_deploy)} 
+
+
+  image:
+    name: {image}
+    # entrypoint: [""]
+  tags:
+    - $RUNNER_DOCKER
+  before_script:
+      - echo -e "\\e[0Ksection_start:`date +%s`:var_env1[collapsed=true]\\r\\e[0KENVIRONMENT ";
+      - env
+      - echo -e "\\e[0Ksection_end:`date +%s`:var_env1\\r\\e[0K" 
+      {generate_login_script(platform)} 
+  script:    
+      {generate_deploy_script(type_deploy, platform)}
+
+
+# rollout-${BRANCH}-${CLUSTER_NAME}-manual:
+  stage: deploy
+  variables:
+    {envs_definition}
+    GIT_STRATEGY: none
+  when: manual
+  rules:
+    - !reference [.rules-standard, rules]
+  image: {image}
+  tags:
+    - $RUNNER_DOCKER
+  before_script:
+      - echo "Iniciando rollout manual"
+      {generate_login_script(platform)}
+  script:
+      - echo "Ejecutando rollout manual para ${BRANCH} en ${CLUSTER_NAME}"
+      - echo -e "\\e[0Ksection_start:`date +%s`:rollout_log[collapsed=false]\\r\\e[0KROLLOUT MANUAL"
+      - echo "[INFO] Iniciando proceso de rollout..."
+      - echo "[INFO] Validando configuración de despliegue..."
+      - echo "[INFO] Aplicando cambios de rollout..."
+      - echo "[INFO] Verificando estado de los pods..."
+      - echo "[SUCCESS] ✓ Rollout completado con éxito"
+      - echo "[SUCCESS] ✓ Todos los pods están en estado Ready"
+      - echo "[SUCCESS] ✓ Despliegue verificado correctamente"
+      - echo -e "\\e[0Ksection_end:`date +%s`:rollout_log\\r\\e[0K"

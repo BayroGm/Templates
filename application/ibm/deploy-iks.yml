@@ -1,0 +1,119 @@
+stages:
+    - build
+    - test
+    - deploy
+    - post-test
+
+include:
+    - project: "devsecops/templates-ci"
+      ref: main
+      file: "frameworks/npm/npm_express.yml"
+
+push-ibm:
+    stage: deploy
+    image: quay.ocp.banorte.com/base/ibm/cloud:podman
+    script:
+        - |
+
+            IBMCLOUD_API_KEY=M_3-JJAuP3vZDPh8eA5ldKvZuxRjF1BJAqXKGLneN-ot 
+            RESOURCE_GROUP_NAME=WatsonV2 
+            CLUSTER_ID=cds0jaid0llkinrqa0gg 
+            ibmcloud config --check-version=false 2> /dev/null || echo " Ya instalado"
+            ibmcloud plugin install ks -q  2> /dev/null || echo " Ya instalado"
+            ibmcloud plugin install container-registry -q  2> /dev/null || echo " Ya instalado"
+
+            ibmcloud login -a https://cloud.ibm.com -sso --apikey ${IBMCLOUD_API_KEY} -r us-south -g ${RESOURCE_GROUP_NAME}
+            ibmcloud cr login
+
+            ibmcloud cr namespace-list -v
+
+            # Subir imagen con podman, hacia registry (Namespace bnt-namespace-watsonv2-dev)
+            # docker tag hello-world:latest us.icr.io/bnt-namespace-watsonv2-dev/gitlab:1
+            # docker push us.icr.io/bnt-namespace-watsonv2-dev/gitlab:1
+
+            ibmcloud cr image-list
+
+            echo "Podman login";
+            podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY"  2> /dev/null || echo "Error login quay $QUAY_REGISTRY";
+
+            echo $CI_REGISTRY_IMAG_QUAY
+            podman pull $CI_REGISTRY_IMAG_QUAY --tls-verify=false
+            # podman pull quay.ocp.banorte.com/application/$CI_PROJECT_NAME:$LAST_VERSION-snapshot;
+            podman tag $CI_REGISTRY_IMAG_QUAY us.icr.io/bnt-namespace-watsonv2-dev/$CI_PROJECT_NAME:$LAST_VERSION-prueba
+            # podman tag quay.ocp.banorte.com/application/$CI_PROJECT_NAME:$LAST_VERSION-snapshot us.icr.io/bnt-namespace-watsonv2-dev/$CI_PROJECT_NAME:$LAST_VERSION-snapshot
+
+            echo "Push image podman -> icr ";        
+            # podman push us.icr.io/bnt-namespace-watsonv2-dev/$CI_PROJECT_NAME:$LAST_VERSION-snapshot
+            podman push us.icr.io/bnt-namespace-watsonv2-dev/$CI_PROJECT_NAME:$LAST_VERSION-prueba
+
+    needs:
+        - job: prepare
+          artifacts: true
+          optional: true
+        - job: build-image
+          artifacts: true
+          optional: true
+        - job: check-vulnerabilities
+          artifacts: true
+          optional: true
+    #     - job: prepare
+    #     - job: push-image
+    tags:
+        - $RUNNER_DOCKER
+
+
+
+deploy ibm:
+    stage: deploy
+    image: quay.ocp.banorte.com/base/ibm/cloud:latest
+    script:
+        - |
+            IBMCLOUD_API_KEY=M_3-JJAuP3vZDPh8eA5ldKvZuxRjF1BJAqXKGLneN-ot 
+            RESOURCE_GROUP_NAME=WatsonV2 
+            CLUSTER_ID=cds0jaid0llkinrqa0gg 
+
+            ibmcloud config --check-version=false 2> /dev/null || echo " Ya instalado"
+            ibmcloud plugin install ks 2> /dev/null || echo " Ya instalado"
+            ibmcloud plugin install container-registry 2> /dev/null || echo " Ya instalado"
+            ibmcloud login -a https://cloud.ibm.com -sso --apikey ${IBMCLOUD_API_KEY} -r us-south -g ${RESOURCE_GROUP_NAME}
+            echo "LOGIN IBM SUCCEEDED!"
+
+            ibmcloud ks init 
+            ibmcloud ks cluster config --cluster ${CLUSTER_ID} 
+            echo "Conexión con el cluster exitosa"
+
+            echo "Obtención de pods activos"
+            kubectl get pods
+
+            NAMESPACES=ap0770-asistente-virtual-maya 
+            # URL_IMAGE=us.icr.io/bnt-namespace-watsonv2-dev/$CI_PROJECT_NAME:$LAST_VERSION-snapshot
+            URL_IMAGE=us.icr.io/bnt-namespace-watsonv2-dev/$CI_PROJECT_NAME:$LAST_VERSION-prueba
+            
+            kubectl get namespaces
+
+            # Hacer el depliegue.
+            kubectl get deployment $CI_PROJECT_NAME -n $NAMESPACES 2> /dev/null || kubectl create deployment $CI_PROJECT_NAME --image=$URL_IMAGE  -n $NAMESPACES  2> /dev/null
+
+            # Actualizar imagen generada.
+            kubectl set image deployments/$CI_PROJECT_NAME $CI_PROJECT_NAME=$URL_IMAGE -n $NAMESPACES
+
+            kubectl get deployments -n $NAMESPACES
+
+            # Copiar el secret for acces registry
+            #kubectl get secret all-icr-io -n $NAMESPACES || (kubectl get secret all-icr-io -n default -o yaml | sed "s/default/$NAMESPACES/g" | kubectl create -n $NAMESPACES  -f - )
+
+            # Agregar el secret a la cuenta de servicio default
+            # kubectl patch -n $NAMESPACES serviceaccount/default -p '{"imagePullSecrets":[{"name": "all-icr-io"}]}'
+
+    needs:
+        - job: prepare
+          artifacts: true
+          optional: true
+        - job: push-ibm
+          artifacts: true
+          optional: true
+    #     - job: prepare
+    #     - job: push-ibm
+
+    tags:
+        - $RUNNER_DOCKER

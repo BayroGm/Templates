@@ -1,0 +1,475 @@
+# PASE DE QUARENTENA A PRODUCTIVO
+stages:
+  - build
+  - test
+  - deploy
+
+
+include:
+
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/auditoria.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+
+  - local: /general/quay/credentials.yml
+  - local: /general/podman/push-image-anchor.yml
+
+  - local: /security/check-vulnerabilities.yml
+
+variables: 
+  QUAY_ORIGEN: quay.io/repository/jzermeno98
+  IMAGE_CHECK: openjdk-11
+    
+  QUAY_APP_TOKEN_CUARENTENA: 0PzojcVkef5VDOALOO1GvngXWPb7D8zSqG9ue1rl
+  QUAY_SERVER_CUARENTENA: https://external-quay-registry.apps.tool.ocp.banorte.com/
+  QUAY_ORGANIZATION_CUARENTENA: external-images
+  QUAY_REGISTRY_CUARENTENA: external-quay-registry.apps.tool.ocp.banorte.com/$QUAY_ORGANIZATION_CUARENTENA
+  QUAY_USER_CUARENTENA: external-images+gitlab
+  QUAY_PASS_CUARENTENA: 28R9XG6EKPN75BIVUVV22J4D6QKYCLERCTTBZ4R8A51F335HXIVEQQHVQUENLUZF
+
+# pull-image: 
+#   image: quay.ocp.banorte.com/base/ubi8/podman
+#   stage: build
+#   environment: $CI_COMMIT_BRANCH
+#   tags:
+#     - $RUNNER_DOCKER
+#   retry: 1
+#   script:
+
+#     - podman login --tls-verify=false ${QUAY_ORIGEN} -u ${QUAY_USER} -p ${QUAY_PASS} 2> /dev/null || echo "Error login quay ${QUAY_ORIGEN}";
+#     - podman pull $IMAGE_CHECK
+#     - podman tag $IMAGE_CHECK
+#     - podman images
+
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+#   needs:
+#     - job: prepare
+#       optional: true
+
+
+
+# push-cuarentena: 
+#   image: quay.ocp.banorte.com/base/ubi8/podman
+#   stage: build
+#   environment: $CI_COMMIT_BRANCH
+#   tags:
+#     - $RUNNER_DOCKER
+#   retry: 1
+#   before_script: |
+#     if [[ $CI_COMMIT_BRANCH == "dev" ]]; then
+#       TAG_VERSION_NUEVA="development";
+#     elif [[ $CI_COMMIT_BRANCH != "dev" && $CI_COMMIT_BRANCH != "qa"  && $CI_COMMIT_BRANCH != "main" ]]; then
+#       if [[ $CI_COMMIT_BRANCH != null ]]; then
+#         TAG_VERSION_NUEVA="feature-$CI_COMMIT_BRANCH";
+#       else
+#         TAG_VERSION_NUEVA="feature";
+#       fi;
+#     fi; 
+#   script: |
+    
+#     URL_IMAGE_NAME="$QUAY_REGISTRY_CUARENTENA/$CI_PROJECT_NAME:$LAST_VERSION-$TAG_VERSION_NUEVA";
+#     podman login --tls-verify=false ${QUAY_REGISTRY_CUARENTENA} -u ${QUAY_USER_CUARENTENA} -p ${QUAY_PASS_CUARENTENA} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY_CUARENTENA}";
+
+
+#     if [[ -z ${SOURCE_IMAGE} ]]; then
+#       IMAGEN_FILE=$( ls *.tgz | tail -1 );
+#       echo "load-image $IMAGEN_FILE";
+#       podman load --input $IMAGEN_FILE || echo "Error al cargar imagen";
+
+#       # IMAGE_LOAD=$(podman images  | grep $CI_PROJECT_NAME | tail -1 | awk  '{print $1":"$2}');
+#       SOURCE_IMAGE=$(podman images | tail -1 | awk  '{print $1":"$2}');
+#       echo "Imagen cargada $SOURCE_IMAGE";
+#     else
+#       podman pull $SOURCE_IMAGE
+#     fi;
+
+#     podman tag $SOURCE_IMAGE $URL_IMAGE_NAME 2> /dev/null ;
+#     podman images 2> /dev/null ;
+#     podman push $URL_IMAGE_NAME --tls-verify=false ;
+
+
+#     echo -e "Tag de la imagen en Quay Cuarentena; $URL_IMAGE_NAME";
+#     echo "CI_REGISTRY_IMAG_QUAY_CUARENTENA=$URL_IMAGE_NAME" >> build.env
+#   artifacts:
+#     reports:
+#       dotenv: build.env
+#     expire_in: never
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+#   needs:
+#     - job: prepare
+#       optional: true
+
+
+container-scanning-clair:
+  stage: test
+  image: quay.ocp.banorte.com/base/cicd/nodejs:latest
+  variables:
+    TAG: latest
+    GIT_STRATEGY: none 
+  #extends: .Clair
+  script: |
+
+        # yum install -y nodejs jq && yum clean packages 
+
+        echo "=== Obteniendo Escaneo Clair - load interno repo===";
+
+        HeaderAuth="Authorization: Bearer ${QUAY_APP_TOKEN_CUARENTENA}";
+        echo "HeaderAuth=$HeaderAuth";
+        
+        # Agregar organizacion 
+        if [[ -z ${QUAY_ORGANIZATION_CUARENTENA} ]]; 
+        then
+            echo "Variable de QUAY_ORGANIZATION_CUARENTENA no asignada en proyecto o grupo, se tomara el del usuario";
+            QUAY_ORGANIZATION_CUARENTENA="$QUAY_USER_CUARENTENA";  
+            echo "la  organizacion se asigna al usuario de las credenciales $QUAY_ORGANIZATION_CUARENTENA";   
+        else 
+            echo "La  variable de la organización del la imagen es $QUAY_ORGANIZATION_CUARENTENA";      
+        fi;
+        if [[ -z ${QUAY_REPOSITORY} ]];
+        then
+            QUAY_REPOSITORY=$QUAY_ORGANIZATION_CUARENTENA/$IMAGE_NAME;
+        fi;
+        
+
+        # Si no tiene repositorio asignado de quay, tomara la que pueda armar con el user/name_project        
+        echo "QUAY_REPOSITORY es $QUAY_REPOSITORY";
+        COUNT=0;
+        for NAME_REPOSITORY in $(echo $QUAY_REPOSITORY | sed "s/,/ /g")
+        do 
+            let COUNT=$COUNT+1;
+            if [[ $NAME_REPOSITORY == *"/"* ]]; then
+              echo "La imagen contiene el detalle de que repositorio";
+              SCANING_REPOSITORY="$NAME_REPOSITORY";              
+            fi;
+
+            echo "Escanear el repositorio $SCANING_REPOSITORY";
+
+            UrlImagenInfo=${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY};
+            IMAGEN_INFO=$(curl -X GET -H "${HeaderAuth}" $UrlImagenInfo -k );       
+
+            UrlGetSha="${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY}/tag/";
+            echo "UrlGetSha=$UrlGetSha";            
+            MANIFEST_DIGEST=$(curl -X GET -H "${HeaderAuth}" $UrlGetSha -k | jq '.tags[0].manifest_digest' | sed -n 1,1p | sed 's/"//g')
+            
+            echo "INFO IMAGEN - $IMAGEN_INFO";
+            # Esta variable es super importante para dar visibilidad de que se escaneo
+            IMAGEN=$(echo $IMAGEN_INFO | jq '. | .namespace +":"+ .name');            
+            echo "Manifest_digest del cual se obtendra el escaneo $MANIFEST_DIGEST";
+            # Validar obtención del digest
+            if [[ ${MANIFEST_DIGEST} == "null" ]];
+            then
+              echo -w "${ERROR} No se encuentra el MANIFEST_DIGEST o manifest a escanear";
+              exit 1;
+            fi;
+
+            echo "====================================== PUBLIC IMAGE =";
+            # Marcar visible la imagen
+            UrlPublic="${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY}/${MANIFEST_DIGEST}/visibility";
+            echo "Hacer publica la imagen; $UrlPublic";
+            
+            curl  --request PUT -H  "${HeaderAuth}" --form  "visibility=public" $UrlPublic -k ;            
+            curl  --request PUT -H  "${HeaderAuth}" --data '{"visibility":"public"}' $UrlPublic -k ;
+
+
+            echo "====================================== GET REPORT =";
+            # Crear url para consulta del reporte
+            UrlGetReporte="${QUAY_SERVER_CUARENTENA}api/v1/repository/${SCANING_REPOSITORY}/manifest/${MANIFEST_DIGEST}/security?vulnerabilities=true";
+            echo "UrlGetReporte=$UrlGetReporte";
+            
+            while [[ "$(curl -s -o /dev/null -I -w ''%{http_code}''  -H  "${HeaderAuth}" $UrlGetReporte -k )" != "200" ]]; do sleep 5 ;done;
+
+            curl  -X GET -H  "${HeaderAuth}"  $UrlGetReporte -k | jq '.'  > clair-scanning-report.json
+            # Por ahora se obtiene la imagen des este dato.
+            export IMAGE="${QUAY_SERVER_CUARENTENA}/repository/$SCANING_REPOSITORY/manifest/$MANIFEST_DIGEST?tab=vulnerabilities";
+            echo "Ruta de la imagen $IMAGE";
+            
+            #Contenido del script, que convierte el json de clair al formato de gitlab
+
+            echo "====================================== CONVERT GITLAB JSON =";
+            curl -o index.js -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fclair%2Fclair%2Dconvert%2Dcontainer%2Dscanning%2Dreport.js/raw?ref=main"
+            node index.js
+            ls -lstra
+            cat convert.json > "gl-container-scanning-report-$COUNT.json"
+            
+        done;
+        
+        # cat gl-container-scanning-report-*.json > gl-container-scanning-report-full.json            
+
+        cat gl-container-scanning-report-*.json > gl-container-scanning-report.json       
+  
+        ls -lstra
+        # Fucionar vulnerabilidades- # Funcionar array 
+        #find . -type f -name 'gl-container-scanning-report-*.json' -exec cat {} + | jq -s '.[].vulnerabilities' | jq -s 'add'
+        jq '.vulnerabilities[]' gl-container-scanning-report-*.json | jq -s > vulnerabilities.json
+        # Fucionar las remediaciones
+        jq '.remediations[]' gl-container-scanning-report-*.json | jq -s > remediations.json
+        
+        echo "Obteniendo el extracto para funcionar";
+
+        # Pasandole el archivo como variable
+        # Tomar el ultimo escaneo y agregarle el conjunto de vulnerabilidades y remediaciones.
+        # jq --argjson variable $vulnes '.vulnerabilities = $variable' convert.json > a.json
+        jq '.vulnerabilities = 'input'' convert.json vulnerabilities.json > vulnerabilidades.json
+        
+        echo -e "\e[0Ksection_start:`date +%s`:info_openshift[collapsed=true]\r\e[0KINFO QUAY - SERVER"        
+        cat vulnerabilidades.json;      
+        echo -e "\e[0Ksection_end:`date +%s`:info_openshift\r\e[0K"
+    
+        # jq --argjson variable $remediaciones '.remediations = $remediaciones' a.json > b.json
+        jq '.remediations = 'input'' vulnerabilidades.json remediations.json > remediaciones.json
+        
+
+        echo -e "\e[0Ksection_start:`date +%s`:info_openshift[collapsed=true]\r\e[0KINFO FOR GIT - SERVER"     
+        cat remediaciones.json;
+        echo -e "\e[0Ksection_end:`date +%s`:info_openshift\r\e[0K"
+
+        # Si tiene multiples imagenes
+        if [[ $COUNT > 1 ]]; then
+          echo "Se realizo más de una consulta del escaneo";
+          cat remediaciones.json > gl-container-scanning-report.json 
+        fi;
+
+        ls -lstra  
+  needs:
+    - job: prepare
+      optional: true
+      artifacts: true
+    # - job : build-image
+    #   optional: true
+    #   artifacts: true
+    # - job : ace-build-image
+    #   optional: true
+    #   artifacts: true
+    # - job : push-cuarentena
+    #   optional: true
+    #   artifacts: true      
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:   
+        - "*.json"
+  retry: 2
+  interruptible: true
+  rules:
+    - if: $OC_DEPLOY_NAME == "weblogic-operator" 
+    # - !reference [.rules-development, rules-mr]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    # - !reference [.rules-development, rules-manual]
+  allow_failure: false
+
+
+
+
+push-dev-prod:
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  stage: deploy
+  # environment: $CI_COMMIT_BRANCH
+  tags:
+    - $RUNNER_DOCKER
+  retry: 1
+  before_script: |
+    if [[ $CI_COMMIT_BRANCH == "dev" ]]; then
+      TAG_VERSION_NUEVA="development";
+    elif [[ $CI_COMMIT_BRANCH != "dev" && $CI_COMMIT_BRANCH != "qa"  && $CI_COMMIT_BRANCH != "main" ]]; then
+      if [[ $CI_COMMIT_BRANCH != null ]]; then
+        TAG_VERSION_NUEVA="feature-$CI_COMMIT_BRANCH";
+      else
+        TAG_VERSION_NUEVA="feature";
+      fi;
+    fi; 
+  script: |
+    URL_IMAGE_NAME_CUARENTENA="$QUAY_REGISTRY_CUARENTENA/$IMAGE_NAME";
+    podman login --tls-verify=false ${QUAY_REGISTRY_CUARENTENA} -u ${QUAY_USER_CUARENTENA} -p ${QUAY_PASS_CUARENTENA} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY_CUARENTENA}";
+    podman pull $URL_IMAGE_NAME_CUARENTENA --tls-verify=false;
+
+    echo "Pull de $URL_IMAGE_NAME_CUARENTENA exitoso"
+
+    URL_IMAGE_NAME="$QUAY_REGISTRY/$CI_PROJECT_NAME:$LAST_VERSION-$TAG_VERSION_NUEVA";
+    echo "URL_IMAGE_NAME=$URL_IMAGE_NAME"
+
+    podman tag $URL_IMAGE_NAME_CUARENTENA $URL_IMAGE_NAME ;
+    podman images ;
+    podman login --tls-verify=false ${QUAY_REGISTRY} -u ${QUAY_USER} -p ${QUAY_PASS} 2> /dev/null || echo "Error login quay ${QUAY_REGISTRY}";
+    podman push --format=v2s2 $URL_IMAGE_NAME --tls-verify=false ;
+
+    podman tag $URL_IMAGE_NAME "$QUAY_REGISTRY/$CI_PROJECT_NAME:latest" 2> /dev/null ;
+    podman images 2> /dev/null ;
+    podman push --format=v2s2 "$QUAY_REGISTRY/$CI_PROJECT_NAME:latest" --tls-verify=false;
+    
+    echo -e "Tag de la imagen en Quay productivo; $QUAY_REGISTRY/$CI_PROJECT_NAME:latest";
+
+  # artifacts:
+  #   reports:
+  #     dotenv: build.env
+  #   expire_in: never
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+  needs:
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+    - job: prepare
+      artifacts: true
+      optional: true
+
+
+
+# load-image:      # This job runs in the deploy stage.
+#   image: quay.ocp.banorte.com/base/ubi8/podman
+#   stage: build  # It only runs when *both* jobs in the test stage complete successfully.
+#   environment: $CI_COMMIT_BRANCH
+#   tags:
+#     - $RUNNER_DOCKER
+#   retry: 1
+#   script: 
+#     - env
+#     # Authenticate al registry gitlab
+#     - podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY"  2> /dev/null || echo "Error login quay $QUAY_REGISTRY";
+    
+#     - ls -lstrah 
+
+#     - IMAGEN_FILE=$( ls *.tgz | tail -1 );
+
+#     - echo "load-image $IMAGEN_FILE";
+#     - podman load --input $IMAGEN_FILE || echo "Error al cargar imagen";
+
+#     #IMAGE_LOAD=$(podman images  | grep $CI_PROJECT_NAME | tail -1 | awk  '{print $1":"$2}');
+#     - IMAGE_LOAD=$(podman images | tail -1 | awk  '{print $1":"$2}');
+#     - echo "Imagen cargada $IMAGE_LOAD";
+
+#     - podman tag $IMAGE_LOAD "$QUAY_REGISTRY/$CI_PROJECT_NAME:$LAST_VERSION" 2> /dev/null ;
+
+#     - podman images 2> /dev/null ;
+    
+#     - podman push "$QUAY_REGISTRY/$CI_PROJECT_NAME:$LAST_VERSION" --tls-verify=false ;
+
+#     - podman tag $IMAGE_LOAD "$QUAY_REGISTRY/$CI_PROJECT_NAME:latest" 2> /dev/null ;
+
+#     - podman images 2> /dev/null ;
+
+#     - podman push "$QUAY_REGISTRY/$CI_PROJECT_NAME:latest" --tls-verify=false ;
+
+    
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+#   needs:
+#     - job: prepare
+#       optional: true
+
+# push-lab:
+#   extends: .push-image
+#   stage: build
+#   environment: $CI_COMMIT_BRANCH
+#   variables:
+#     NAME: QUAY
+#     USER: $QUAY_USER
+#     PASS: $QUAY_PASS
+#     REGISTRY: $QUAY_REGISTRY
+#     # El tag se lo agregár en el siguiente extend .push-image
+#     TAG_REGISTRY_ORIGEN: $CI_PROJECT_NAMESPACE
+#     TAG_REGISTRY_DESTINO: $QUAY_REGISTRY/$CI_PROJECT_NAME
+#     # Add en suffix para publicar ilimitadas versiones, por rama. $CI_COMMIT_REF_SLUG
+#     # Se toma dev, por que así se llama la rama de desarrollo
+#     TAG_VERSION_NUEVA: "development-$CI_BRANCH_NAME"
+#     # Para subir imagen al registry del ambiente (Snapshot son en Dev)
+#     OPENSHIFT_TOKEN: $OPENSHIFT_TOKEN_LAB
+#     OPENSHIFT_SERVER: https://api.lab.ocp.banorte.com:6443
+#     OC_REGISTRY: image-registry.apps.lab.ocp.banorte.com
+#   # when: manual
+#   needs:
+#     - job: load-image
+#     - job: prepare
+#       optional: true
+#   rules:
+#     - !reference [.rules-feature, rules]
+#   allow_failure: true
+
+# push-dev:
+#   extends: .push-image
+#   stage: build
+#   environment: $CI_COMMIT_BRANCH
+#   variables:
+#     NAME : QUAY
+#     USER : $QUAY_USER
+#     PASS : $QUAY_PASS
+#     REGISTRY  : $QUAY_REGISTRY
+#     # El tag se lo agregár en el siguiente extend .push-image
+#     TAG_REGISTRY_ORIGEN: $CI_PROJECT_NAMESPACE
+#     TAG_REGISTRY_DESTINO: $QUAY_REGISTRY/$CI_PROJECT_NAME
+#     # Add en suffix para publicar ilimitadas versiones, por rama. $CI_COMMIT_REF_SLUG
+#     # Se toma dev, por que así se llama la rama de desarrollo
+#     TAG_VERSION_NUEVA: snapshot
+#     # Para subir imagen al registry del ambiente (Snapshot son en Dev)
+#     OPENSHIFT_TOKEN: $OPENSHIFT_TOKEN_DEV
+#     OPENSHIFT_SERVER: https://api.dev.ocp.banorte.com:6443
+#     OC_REGISTRY: image-registry.apps.dev.ocp.banorte.com
+#   # when: manual
+#   needs:
+#     - job: load-image
+#     - job: prepare
+#       optional: true
+#   rules:
+#     - !reference [.rules-development, rules-manual]
+#   # when: manual
+#   allow_failure: true
+
+# push-qa:
+#   extends: .push-image
+#   stage: build
+#   environment: $CI_COMMIT_BRANCH
+#   variables:
+#     NAME : QUAY
+#     USER : $QUAY_USER
+#     PASS : $QUAY_PASS
+#     REGISTRY  : $QUAY_REGISTRY
+#     # El tag se lo agrega en el siguiente extend .push-image
+#     TAG_REGISTRY_ORIGEN: $CI_PROJECT_NAMESPACE
+#     TAG_REGISTRY_DESTINO: $QUAY_REGISTRY/$CI_PROJECT_NAME
+#     # Add en suffix para publicar ilimitadas versiones, por rama. $CI_COMMIT_REF_SLUG
+#     # Se toma dev, por que así se llama la rama de desarrollo
+#     TAG_VERSION_NUEVA: staging
+#     # Para subir imagen al registry del ambiente (Snapshot son en Dev)
+#     OPENSHIFT_TOKEN: $OPENSHIFT_TOKEN_QA_1
+#     OPENSHIFT_SERVER: https://api.qa-1.ocp.banorte.com:6443
+#     OC_REGISTRY: image-registry.apps.qa-1.ocp.banorte.com
+#   needs:
+#     - job: prepare
+#       optional: true
+#   rules:
+#     - !reference [.rules-staging, rules-manual]  # when: manual
+#   allow_failure: true
+
+# push-production:
+#   extends: .push-image
+#   stage: build
+#   environment: $CI_COMMIT_BRANCH
+#   variables:
+#     NAME : QUAY
+#     USER : $QUAY_USER
+#     PASS : $QUAY_PASS
+#     REGISTRY  : $QUAY_REGISTRY
+#     TAG_REGISTRY_ORIGEN : $QUAY_REGISTRY/$CI_PROJECT_NAME
+#     TAG_REGISTRY_DESTINO : $QUAY_REGISTRY/$CI_PROJECT_NAME
+#     TAG_VERSION_NUEVA: release
+#     OPENSHIFT_TOKEN: $OPENSHIFT_TOKEN_PRD_1
+#     OPENSHIFT_SERVER: https://api.prd-1.ocp.banorte.com:6443
+#     OC_REGISTRY: image-registry.apps.prd-1.ocp.banorte.com
+#   # when: manual
+#   needs:
+#     - job: prepare
+#       optional: true
+#   rules:
+#     - !reference [.rules-production, rules-manual]
+#   allow_failure: true

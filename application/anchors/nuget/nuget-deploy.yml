@@ -1,0 +1,13 @@
+.deploy-nuget-dotnet:
+  image: mcr.microsoft.com/dotnet/sdk:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: fetch
+  script : 
+    - echo "Pendiente configuracion de despliegue de artefactos"
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true

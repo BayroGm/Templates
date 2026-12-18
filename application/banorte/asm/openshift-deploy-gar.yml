@@ -1,0 +1,139 @@
+#image: lnxocpgit1.dev.ocp.banorte.com:5050/asm_factory/base_images/serverjre:8-ol7-mvn
+image: quay.ocp.banorte.com/base/cicd/asm/serverjre:8-ol7-mvn
+
+include:
+    - local: '/general/gitlab/downstream-upstream.yml'
+    - local: /general/gitlab/default-rules.yml
+    - local: /general/gitlab/rules-temporal.yml
+
+    - local: '/security/clair/clair-anchor.yml' 
+    - local: '/security/checkmarx/checkmarx-anchor.yml'  
+    - local: '/security/secrets/detect-secrets.yml' # DETECCION- DE SECRETOS
+    - local: '/security/appscan/dast_remote.yml'
+    
+variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+# cache:
+#     paths:
+#         - .m2/repository
+#     key: "$CI_COMMIT_REF_NAME"
+
+stages:
+    - build
+    - test
+    - deploy
+    - openshift
+
+build:
+    stage: build
+    tags:
+        - $RUNNER_DOCKER
+    before_script:
+        - echo "Build stage, openshift-deploy-mc"
+        - echo "CI_COMMIT_BRANCH $CI_COMMIT_BRANCH"
+        - if [ "$CI_COMMIT_BRANCH" = "main" ]; then export ENVIRONMENT=main; elif  [[ "$CI_COMMIT_BRANCH" = "qa" ||  "$CI_COMMIT_BRANCH" = "QA" ]]; then export ENVIRONMENT=QA; else export ENVIRONMENT=dev; fi
+        #Esto no es cambiado por el script
+        - NEXUS_REPO_MVN_ENVIRONMENT="$NEXUS_SERVER/repository/asm-mvn-$ENVIRONMENT"
+        - echo "ENVIRONMENT $ENVIRONMENT"
+        - echo "$MAVEN_SETTINGS_XML" > $CI_PROJECT_DIR/settings.xml
+        - echo "REPOID = $Nexus_REPO_ID"
+    script:
+        - sh $UPDATE_POM
+        # Cambiar el (Ambiente en el POM adicional a lo que hace el script. )
+        - sed -i "s|$Nexus_REPO_MVN_|$NEXUS_REPO_MVN_ENVIRONMENT|g" $CI_PROJECT_DIR/settings.xml
+        - cat $CI_PROJECT_DIR/settings.xml
+        - mvn clean -X
+        - mvn -v
+        - mvn -s $CI_PROJECT_DIR/settings.xml install -Dmaven.test.skip=true
+    artifacts:
+        paths:
+            - $CI_PROJECT_DIR/*/target/
+            - $CI_PROJECT_DIR/*/pom.xml
+            - $CI_PROJECT_DIR/pom.xml
+            - $CI_PROJECT_DIR/settings.xml
+        expire_in: 180 days
+
+Unit tests:
+    stage: build
+    tags:
+        - $RUNNER_DOCKER
+    script:
+        - echo "Test stage"
+        - mvn -s $CI_PROJECT_DIR/settings.xml test
+    artifacts:
+        when: always
+        reports:
+            junit:
+                - $CI_PROJECT_DIR/*/target/surefire-reports/TEST-*.xml
+        expire_in: never
+    allow_failure: true
+
+deploy:
+    stage: deploy
+    tags:
+        - $RUNNER_DOCKER
+    only:
+        - main
+        - QA
+        - dev
+    script:
+        - echo "Deploy stage - openshift-deploy-asm"
+        - echo "Nexus_REPO_MVN $Nexus_REPO_MVN"
+        - echo "Nexus_REPO_MVN_ $Nexus_REPO_MVN_"
+        - mvn -s $CI_PROJECT_DIR/settings.xml deploy -Dmaven.test.skip=true
+
+deploy artifact:
+    stage: deploy
+    tags:
+        - $RUNNER_DOCKER
+    only:
+        - main
+        - QA
+        - dev
+    script:
+        - ARTIFACT=$CI_PROJECT_DIR/*/target/*.gar
+        - echo $Nexus_REPO_RAW$CI_COMMIT_REF_NAME/wlsdeploy/applications/
+        - curl --fail -u $Nexus_REPO_USER:$Nexus_REPO_PASS --upload-file $ARTIFACT $Nexus_REPO_RAW$CI_COMMIT_REF_NAME/wlsdeploy/applications/
+    artifacts:
+        when: always
+        paths:
+        - target/
+
+# deploy to openshift:
+#     stage: deploy
+#     variables:
+#         IMAGE_TAG: $CI_COMMIT_SHORT_SHA-$CI_PROJECT_NAME
+#     when: manual
+#     only:
+#         - main
+#         - QA
+#         - dev
+#     trigger:
+#         project: desarrollo-y-servicios/desarrollo-multicanalidad/asm_factory/asm/asm-acic
+#         branch: $CI_COMMIT_REF_NAME
+#         strategy: depend
+
+dast-appscan:
+    extends: .AppscanRemote
+    stage: .post
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+
+sast-checkmarx-scan:
+    extends: .sast-checkmarx-scan
+    stage: test
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+
+container-scanning-clair:
+    extends: .Clair
+    stage: test
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '

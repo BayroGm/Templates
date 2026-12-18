@@ -1,0 +1,107 @@
+{
+  "description": "Configuración de tecnologías soportadas para CI",
+  "technologies": {
+    "mvn-quarkus": {
+      "name": "mvn-quarkus",
+      "display_name": "Maven Quarkus",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": true,
+      "anchors": [
+        "/application/anchors/mvn/maven-package.yml",
+        "/application/anchors/mvn/maven-test.yml",
+        "/application/anchors/mvn/maven-deploy.yml"
+      ]
+    },
+    "mvn-java": {
+      "name": "mvn-java",
+      "display_name": "Maven Java",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": true,
+      "anchors": [
+        "/application/anchors/mvn/maven-package.yml",
+        "/application/anchors/mvn/maven-test.yml",
+        "/application/anchors/mvn/maven-deploy.yml"
+      ]
+    },
+    "npm": {
+      "name": "npm",
+      "display_name": "NPM",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": true,
+      "anchors": [
+        "/application/anchors/npm/npm-package.yml",
+        "/application/anchors/npm/npm-test.yml",
+        "/application/anchors/npm/npm-deploy.yml"
+      ]
+    },
+    "npm-react": {
+      "name": "npm-react",
+      "display_name": "NPM React",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": true,
+      "anchors": [
+        "/application/anchors/npm/npm-package.yml",
+        "/application/anchors/npm/npm-test.yml",
+        "/application/anchors/npm/npm-deploy.yml"
+      ]
+    },
+    "nuget-dotnet": {
+      "name": "nuget-dotnet",
+      "display_name": "NuGet .NET",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": true,
+      "anchors": [
+        "/application/anchors/nuget/nuget-package.yml",
+        "/application/anchors/nuget/nuget-test.yml",
+        "/application/anchors/nuget/nuget-deploy.yml"
+      ]
+    },
+    "gradle-java": {
+      "name": "gradle-java",
+      "display_name": "Gradle Java",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": true,
+      "anchors": [
+        "/application/anchors/gradle/gradle-package.yml",
+        "/application/anchors/gradle/gradle-test.yml",
+        "/application/anchors/gradle/gradle-deploy.yml"
+      ]
+    },
+    "python": {
+      "name": "python",
+      "display_name": "Python",
+      "build_image": "buildah",
+      "supports_unit_test": true,
+      "supports_artifacts": false,
+      "anchors": [
+        "/application/anchors/python/python_anchor.yml"
+      ]
+    },
+    "docker": {
+      "name": "docker",
+      "display_name": "Docker",
+      "build_image": "buildah",
+      "supports_unit_test": false,
+      "supports_artifacts": false,
+      "anchors": [
+        "/application/anchors/docker_anchor.yml"
+      ]
+    },
+    "nginx": {
+      "name": "nginx",
+      "display_name": "Nginx",
+      "build_image": "buildah",
+      "supports_unit_test": false,
+      "supports_artifacts": false,
+      "anchors": [
+        "/application/anchors/nginx_anchor.yml"
+      ]
+    }
+  }
+}

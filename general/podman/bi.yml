@@ -1,0 +1,24 @@
+stages:
+  - build
+
+
+bi:
+  stage: build
+  retry: 2
+  environment: 
+      name: imagenesbase
+  image: quay.ocp.banorte.com/base/ubi8/podman
+  script: | 
+      podman login --tls-verify=false -u ${QUAY_USER_ROBOT} -p "${QUAY_PASS_ROBOT}"  "$QUAY_REGISTRY_LOGIN" || echo "Error login quay $QUAY_REGISTRY_LOGIN";
+      
+      env
+
+      URL_IMAGE_NAME="$BASE_URL/$FILENAME"      
+      podman build --tls-verify=false --layers=false -t $URL_IMAGE_NAME -f "Dockerfiles/${FILENAME}.yml" . 
+      podman push --tls-verify=false  $URL_IMAGE_NAME 
+  parallel:
+    matrix:
+      - FILENAME: [NAMES_DOCKERFILE]
+  when: manual
+  tags:
+    - $RUNNER_DOCKER

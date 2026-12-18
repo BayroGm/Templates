@@ -1,0 +1,77 @@
+# Define las etapas de tu pipeline
+stages:
+  - build
+  - deploy
+
+# Variables globales
+variables:
+  AZURE_RESOURCE_GROUP: EU2-BNT-GD-PREPROD-RSG-APPS # Reemplaza con tu grupo de recursos
+  AZURE_LOCATION: "eastus"                      # Reemplaza con la región de Azure
+  LOGIC_APP_NAME: "EU2-BNT-GD-PREPROD-LA-GET-DOC"    # Reemplaza con el nombre de tu Logic App (el nombre de la carpeta raíz de la Logic App)
+  # Nombre del archivo zip que se creará para el despliegue
+  ZIP_FILE_NAME: "$LOGIC_APP_NAME-$CI_COMMIT_SHORT_SHA.zip"
+  # Reemplaza con el nombre de tu Logic App (si aplica)
+  AZURE_CLIENT_ID: "3fbf2b28-05ab-459c-b1c8-4b5a1d482ae1"
+  # Configura como variable de entorno protegida
+  AZURE_CLIENT_SECRET: "KRL8Q~mAnJoksLSH5ua-xPaCwQVvaii2Xme7cdaF"
+  # Configura como variable de entorno protegida
+  AZURE_TENANT_ID: "5d638bf1-7afd-4f6e-a308-2245d53ac2db"
+  AZURE_SUB_NAME: "Gestor_Documental_PreProd"
+
+# ==============================================================================
+# Etapa de Deploy
+# ==============================================================================
+deploy_logic_app_standard:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/azure:latest
+
+  interruptible: true
+  before_script: 
+      - echo "Logging in to Azure..."
+      - az login --service-principal -u "$AZURE_CLIENT_ID" -p "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+      - az account set --subscription "$AZURE_SUB_NAME"
+      #- az account set --subscription "$(az account list --query "[?isDefault].id" -o tsv)"
+  script:
+
+    - zip -r ../$ZIP_FILE_NAME . -x ".git/*" ".vscode/*" "local.settings.json" "*.env"
+    - echo "Archivo ZIP creado:$ZIP_FILE_NAME"
+
+    - echo "Verificando si el grupo de recursos existe..."
+    - if [ $(az group exists --name $AZURE_RESOURCE_GROUP) = false ]; then
+    -   echo "Se necesita crear el resource group"
+    #-   az group create --name $AZURE_RESOURCE_GROUP --location $AZURE_LOCATION
+    - else
+    -   echo "Grupo de recursos $AZURE_RESOURCE_GROUP ya existe."
+    - fi
+
+    - echo "Verificando si la Logic App Standard '$LOGIC_APP_NAME' existe..."
+    - if ! az logicapp show --name $LOGIC_APP_NAME --resource-group $AZURE_RESOURCE_GROUP &>/dev/null; then
+    -   echo "Logic App Standard '$LOGIC_APP_NAME' no encontrada. Creándola..."
+    # Comando para crear la Logic App Standard
+    # Necesitarás una cuenta de almacenamiento y un plan de App Service para la Logic App Standard
+    -   echo "az logicapp create --name $LOGIC_APP_NAME --resource-group $AZURE_RESOURCE_GROUP --subscription $AZURE_SUBSCRIPTION_ID --location $AZURE_LOCATION --sku WS1 --runtime-version 1.0 --os-type Linux --plan $LOGIC_APP_NAME-plan --storage-account $LOGIC_APP_NAME-st" 
+    - else
+    -   echo "Logic App Standard '$LOGIC_APP_NAME' ya existe. Saltando la creación."
+    - fi
+
+    - echo "Desplegando contenido de Logic App Standard desde $ZIP_FILE_NAME..."
+    # Comando para desplegar el contenido de la Logic App (como si fuera un WebApp)
+    - cp ../$ZIP_FILE_NAME . 
+    - ls -lstrah
+    - echo " az logicapp deployment source config-zip --resource-group $AZURE_RESOURCE_GROUP --name $LOGIC_APP_NAME --src $ZIP_FILE_NAME"
+    - az logicapp deployment source config-zip --resource-group $AZURE_RESOURCE_GROUP --name $LOGIC_APP_NAME --src $ZIP_FILE_NAME 
+    
+    - echo "Despliegue de Logic App Standard completado."
+
+    # OPCIONAL: Actualizar configuraciones de la aplicación (Application Settings)
+    # Esto es crucial para manejar configuraciones de entorno (claves de API, cadenas de conexión, etc.)
+    - echo "Actualizando Application Settings para $LOGIC_APP_NAME..."
+    
+    #- az logicapp config appsettings set \
+    #    --name $LOGIC_APP_NAME \
+    #    --resource-group $AZURE_RESOURCE_GROUP \
+    #    --settings "STORAGE_ACCOUNT_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=yourstorage;AccountKey=yourkey;EndpointSuffix=core.windows.net" \
+    #               "FUNCTIONS_WORKER_RUNTIME=node" \
+    #               "LogicApps.ExtensionBundle.Version=~1" # Ejemplo, ajusta según tus necesidades
+  tags:
+    - $RUNNER_DOCKER

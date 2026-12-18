@@ -1,0 +1,383 @@
+#https://checkmarx.atlassian.net/wiki/spaces/SD/pages/1929937052/GitLab+Integration#CI/CD-Variables
+# Include this file in your .gitlab-ci.yml file to automate & integrate Checkmarx security scans.
+#
+# These variables can be overridden in your .gitlab-ci.yml file or as envionrment variables.
+#
+# Please refer to https://checkmarx.com/gitlab for detailed instructions.
+#
+
+variables:
+  CHECKMARX_BASE_URL: $CHECKMARX_BASE_URL_PRD
+  CHECKMARX_PASSWORD: $CHECKMARX_PASSWORD_PRD
+  CHECKMARX_USERNAME: $CHECKMARX_USERNAME_PRD
+  SCA_TENANT: $SCA_TENANT
+  SCA_USERNAME: $SCA_USERNAME
+  SCA_PASSWORD: $SCA_PASSWOR
+  
+  GITLAB_API_URL: "${CI_API_V4_URL}"
+  # CHECKMARX_DOCKER_IMAGE: "checkmarx/cx-flow:latest"
+  # CHECKMARX_DOCKER_IMAGE: "quay.ocp.banorte.com/base/checkmarx/cx-flow:jq"
+  CHECKMARX_DOCKER_IMAGE: "quay.ocp.banorte.com/base/cx-flow:1.7.14-jq"
+  CX_FLOW_BUG_TRACKER: "GitLabDashboard"
+  CX_FLOW_BUG_TRACKER_IMPL: "GitLabDashboard,GitLab"
+  CX_FLOW_EXE: "java -jar /app/cx-flow.jar"
+  CX_PROJECT: $CI_PROJECT_NAMESPACE
+  CHECKMARX_VERSION: "9.5"
+  CHECKMARX_SETTINGS_OVERRIDE: "false"
+  CHECKMARX_MULTI_TENANT: "false"
+  CHECKMARX_EXCLUDE_FILES: ".properties,package-lock.json"
+  CHECKMARX_EXCLUDE_FOLDERS: "bin,node_modules,publish,.mvn,Pods"
+  CHECKMARX_CONFIGURATION: "Default Configuration"
+  CHECKMARX_SCAN_PRESET: "OWASP TOP 10 - 2021 - High and Medium"
+  CX_FLOW_FILTER_SEVERITY: "High,Critical"
+  CX_FLOW_FILTER_CATEGORY: ""
+  CX_FLOW_FILTER_CWE: ""
+  CX_FLOW_FILTER_STATUS: ""
+  CX_FLOW_FILTER_STATE: ""
+  CX_FLOW_ENABLED_VULNERABILITY_SCANNERS: "sast, sca"
+  SCA_TEAM: "/CxServer/Pipeline"
+  CX_TEAM: "/CxServer/Pipeline"
+  CX_FLOW_ZIP_EXCLUDE: ".jar"
+  CX_FLOW_BREAK_BUILD: "false"
+  SCA_FILTER_SEVERITY: ""
+  SCA_FILTER_SCORE: ""
+  SCA_THRESHOLDS_SCORE: ""
+  GITLAB_BLOCK_MERGE: "false"
+  GITLAB_ERROR_MERGE: "false"
+  SECURITY_DASHBOARD_ON_MR: "true"
+  #PARAMS: "--logging.level.com.checkmarx.flow.custom=debug --logging.level.com.checkmarx.flow.service=debug --logging.level.com.checkmarx.flow.utils=debug --logging.level.com.checkmarx.sdk.service=debug --logging.level.org.apache.http.wire=TRACE"
+  # PARAMS: "--logging.level.com.checkmarx.flow.custom=debug --logging.level.com.checkmarx.flow.service=debug --logging.level.com.checkmarx.flow.utils=debug --logging.level.org.springframework.web.client.RestTemplate=TRACE --logging.level.org.apache.http.wire=TRACE --logging.level.com.checkmarx.sdk.service=debug"
+  PARAMS: "--logging.level.com.checkmarx.flow.custom=debug --logging.level.com.checkmarx.flow.service=debug --logging.level.com.checkmarx.flow.utils=debug --exploitable-path=true"
+
+# SAST
+.sast-checkmarx-scan:
+  stage: .post
+  rules:
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-development, rules]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-standard, rules]
+
+  image:
+    name: ${CHECKMARX_DOCKER_IMAGE}
+    #pull_policy: always
+    entrypoint: [""]
+  variables:
+    CX_FLOW_ENABLED_VULNERABILITY_SCANNERS: "sast"
+    JAVA_HOME: "/usr/lib/jvm/java-1.8-openjdk/jre"
+    CHECKMARX_INCREMENTAL: "false"
+    GIT_STRATEGY: clone
+  before_script: | 
+
+    # Iteramos sobre cada carpeta a eliminar
+    for folder in ${CHECKMARX_EXCLUDE_FOLDERS//,/ }; do
+      # Eliminamos la carpeta de forma recursiva y forzamos la eliminación si es necesario
+      rm -rf "$folder"
+    done
+  
+  script:
+    - |
+        if [ ! -z ${SAST_DISABLE} ]; then
+        echo "No aplica SAST"
+        echo "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsast.json/raw?ref=main"
+        curl -o gl-sast-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsast.json/raw?ref=main"
+        cat gl-sast-report.json;
+        exit 0;
+        fi;
+    # - if [ ! -z ${SAST_DISABLE} ]; then echo "No aplica SAST"; touch gl-sast-report.json; exit 0; fi;
+
+    # - CX_PROJECT=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+    - |
+      if [ ! -z ${CI_ID_HOPEX} ]; then 
+        echo "Se reutiliza licencia de ID-HOPEX"; 
+        CX_PROJECT=$(echo $CI_ID_HOPEX | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+      else
+        if [ ! -z ${CI_CX_PROJECT} ]; then 
+          echo "Se fija nombre de proyecto Checkmarx"; 
+          CX_PROJECT=$(echo $CI_CX_PROJECT | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+        else
+          CX_PROJECT=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+        fi;
+      fi;
+    - echo "CX_PROJECT $CX_PROJECT";
+    
+    - CX_TEAM="/CxServer/Pipeline/${CX_PROJECT}"
+
+    # COPIAR CERTIFICADO
+    - cat $BANORTE_CA_CERT_BUNDLE  >> banorte.pem
+    - cp banorte.pem /usr/local/share/ca-certificates/   
+    # ACTUALIZAR CERTIFICADOS
+    - update-ca-certificates
+    # PRUEBA, ASIGNACION, CURL 
+    #- curl $CHECKMARX_BASE_URL
+    # Importar a java
+    - keytool -importcert -file banorte.pem -alias banorte -keystore /usr/lib/jvm/java-1.8-openjdk/jre/lib/security/cacerts -storepass changeit  -noprompt 2> /dev/null || echo "Ocurrio un error al importar a cacerts";
+    
+    - echo "--trust-cert --scan --app="${CI_PROJECT_NAME}" --namespace="${CI_PROJECT_NAMESPACE}" --repo-name="${CI_PROJECT_NAME}" --repo-url="${CI_REPOSITORY_URL}" --cx-team="${CX_TEAM}" --cx-project="${CX_PROJECT}" --branch="${CI_COMMIT_BRANCH}" --spring.profiles.active="${CX_FLOW_ENABLED_VULNERABILITY_SCANNERS}" -s set-custom-fields app=${CI_PROJECT_NAME} branch=${CI_COMMIT_BRANCH} --f=. ${PARAMS}";
+
+    - ${CX_FLOW_EXE}
+      --trust-cert
+      --scan
+      --checkmarx.scan-queuing=true
+      --checkmarx.scan-queuing-timeout=120
+      --app="${CI_PROJECT_NAME}"
+      --namespace="${CI_PROJECT_NAMESPACE}"
+      --repo-name="${CI_PROJECT_NAME}"
+      --repo-url="${CI_REPOSITORY_URL}"
+      --cx-team="${CX_TEAM}"
+      --cx-project="${CX_PROJECT}"
+      --branch="${CI_COMMIT_BRANCH}"
+      --spring.profiles.active="${CX_FLOW_ENABLED_VULNERABILITY_SCANNERS}"
+      -s set-custom-fields app=${CI_PROJECT_NAME} branch=${CI_COMMIT_BRANCH}
+      --f=.
+      ${PARAMS}
+    # --sast-comment="./ScanComment.groovy"
+  after_script: |
+
+    if [ -z ${SAST_DISABLE} ]; then
+    
+      echo "AFTER SCRIPT"
+      # Ruta al archivo JSON
+      max_char=5000
+
+      # Obtener el número de vulnerabilidades
+      num_vulnerabilities=$(jq '.vulnerabilities | length' gl-sast-report.json)
+      echo "Num vulnes por validar = $num_vulnerabilities"
+      
+      # Iterar sobre las vulnerabilidades y procesar el campo "description"
+      echo "Comienza iteracion"
+      for ((i = 0; i < $num_vulnerabilities; i++)); do
+          description=$(jq -r ".vulnerabilities[$i].description" gl-sast-report.json 2>/dev/null)
+
+          severity=$(jq -r ".vulnerabilities[$i].severity" gl-sast-report.json 2>/dev/null)
+          severity_fixed=$(echo ${severity:0:1} | tr '[:lower:]' '[:upper:]')$(echo ${severity:1} | tr '[:upper:]' '[:lower:]')
+          jq ".vulnerabilities[$i].severity = \"$severity_fixed\"" "gl-sast-report.json" > temp.json && mv temp.json "gl-sast-report.json"
+
+          #echo "iteracion=$i"
+          # Obtener la longitud actual del campo "description"
+          length=$(echo -n "$description" | wc -c)
+          #echo "Cantidad de caracteres vulne[$i]=$length"
+      
+          # Verificar si la longitud supera los 3500 caracteres
+          if [ "$length" -gt "$max_char" ]; then
+              # Truncar a los últimos max_char caracteres
+              truncated_description_pre=$(echo -n "$description" | tail -c "$max_char")
+              #echo "se trunco la descripcion de la vulne[$i]"
+              truncated_description=$(echo "$truncated_description_pre" | sed 's/\\/\\\\/g')
+              # echo "Texto truncado a\n  $truncated_description"
+              # Actualizar el campo "description" en el JSON
+              jq ".vulnerabilities[$i].description = \"$truncated_description\"" "gl-sast-report.json" > temp.json && mv temp.json "gl-sast-report.json"
+              echo "Vulnerabilidad $i: Truncada a $max_char caracteres"
+          else
+              echo "Vulnerabilidad $i: Longitud dentro del límite"
+          fi
+      done
+      echo "Proceso completado."
+    fi
+
+
+  allow_failure: false
+  dependencies: []
+  artifacts:
+    when: always
+    # expire_in: never
+    reports:
+      sast: gl-sast-report.json
+    paths:   
+        - gl-sast-report.json
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true
+
+# SCA
+.sca-checkmarx-scan:
+  stage: .post
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-standard, rules]
+  #image:
+    # name: checkmarx/cx-flow:72aa708  
+  image:
+    name: ${CHECKMARX_DOCKER_IMAGE}
+    #pull_policy: always
+    entrypoint: [""]
+  variables:
+    CX_FLOW_ENABLED_VULNERABILITY_SCANNERS: "sca"
+    JAVA_HOME: "/usr/lib/jvm/java-1.8-openjdk/jre"
+    CHECKMARX_INCREMENTAL: "false"
+    GIT_STRATEGY: clone
+  script:
+    - | 
+      if [ ! -z ${SCA_DISABLE} ]; then
+        echo "No aplica SAST"
+        curl -o gl-dependency-scanning-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsca.json/raw?ref=main"
+        cat gl-dependency-scanning-report.json
+        exit 0
+        fi
+    # - if [ ! -z ${SCA_DISABLE} ]; then echo "No aplica SAST"; touch gl-dependency-scanning-report.json; exit 0; fi;
+    
+    # - CX_PROJECT=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}') 
+    - |
+      if [ ! -z ${CI_ID_HOPEX} ]; then 
+        echo "Se reutiliza licencia de ID-HOPEX"; 
+        CX_PROJECT=$(echo $CI_ID_HOPEX | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+      else
+
+        if [ ! -z ${CI_CX_PROJECT} ]; then 
+          echo "Se fija nombre de proyecto Checkmarx"; 
+          CX_PROJECT=$(echo $CI_CX_PROJECT | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+        else
+          CX_PROJECT=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+        fi;
+
+      fi;
+    - echo "CX_PROJECT $CX_PROJECT";
+    
+    - CX_TEAM="/CxServer/Pipeline/${CX_PROJECT}" 
+    - SCA_TEAM="/CxServer/Pipeline/${CX_PROJECT}"
+
+    - echo "CHECKMARX_BASE_URL $CHECKMARX_BASE_URL";
+    # - echo "CHECKMARX_PASSWORD $CHECKMARX_PASSWORD";
+    - ls -lstrah
+
+    # COPIAR CERTIFICADO
+    - cat $BANORTE_CA_CERT_BUNDLE  >> banorte.pem
+    - cp banorte.pem /usr/local/share/ca-certificates/   
+    # ACTUALIZAR CERTIFICADOS
+    - update-ca-certificates
+    # Importar a java
+    - keytool -importcert -file banorte.pem -alias banorte -keystore /usr/lib/jvm/java-1.8-openjdk/jre/lib/security/cacerts -storepass changeit  -noprompt 2> /dev/null || echo "Ocurrio un error al importar a cacerts";
+    
+    - echo "--trust-cert --scan --app="${CI_PROJECT_NAME}" --namespace="${CI_PROJECT_NAMESPACE}" --repo-name="${CI_PROJECT_NAME}" --repo-url="${CI_REPOSITORY_URL}" --cx-team="${CX_TEAM}" --cx-project="${CX_PROJECT}" --branch="${CI_COMMIT_BRANCH}" --spring.profiles.active="${CX_FLOW_ENABLED_VULNERABILITY_SCANNERS}" --f=. ${PARAMS}";
+    
+    - ${CX_FLOW_EXE}
+      --trust-cert
+      --scan
+      --app="${CI_PROJECT_NAME}"
+      --namespace="${CI_PROJECT_NAMESPACE}"
+      --repo-name="${CI_PROJECT_NAME}"
+      --repo-url="${CI_REPOSITORY_URL}"
+      --cx-team="${CX_TEAM}"
+      --cx-project="${CX_PROJECT}"
+      --branch="${CI_COMMIT_BRANCH}"
+      --spring.profiles.active="${CX_FLOW_ENABLED_VULNERABILITY_SCANNERS}"
+      --f=.
+      ${PARAMS}
+  after_script: |
+    if [ -z ${SCA_DISABLE} ]; then
+      sed -i 's/" https/"https/g' gl-dependency-scanning-report.json 2> /dev/null || echo "Ocurrio un error al modificar el reporte"
+
+      echo "AFTER SCRIPT"
+      # Ruta al archivo JSON
+      max_char=220
+
+      # Obtener el número de vulnerabilidades
+      num_vulnerabilities=$(jq '.vulnerabilities | length' gl-dependency-scanning-report.json)
+      echo "Num vulnes por validar = $num_vulnerabilities"
+      
+      # Iterar sobre las vulnerabilidades y procesar el campo "name"
+      echo "Comienza iteracion"
+      for ((i = 0; i < $num_vulnerabilities; i++)); do
+          name=$(jq -r ".vulnerabilities[$i].name" gl-dependency-scanning-report.json 2>/dev/null)
+
+          severity=$(jq -r ".vulnerabilities[$i].severity" gl-dependency-scanning-report.json 2>/dev/null)
+          severity_fixed=$(echo ${severity:0:1} | tr '[:lower:]' '[:upper:]')$(echo ${severity:1} | tr '[:upper:]' '[:lower:]')
+          jq ".vulnerabilities[$i].severity = \"$severity_fixed\"" "gl-dependency-scanning-report.json" > temp.json && mv temp.json "gl-dependency-scanning-report.json"
+          
+          #echo "iteracion=$i"
+          # Obtener la longitud actual del campo "name"
+          length=$(echo -n "$name" | wc -c)
+          #echo "Cantidad de caracteres vulne[$i]=$length"
+      
+          # Verificar si la longitud supera los max_char caracteres
+          if [ "$length" -gt "$max_char" ]; then
+              # Truncar a los últimos max_char caracteres
+              truncated_name_pre=$(echo -n "$name" | tail -c "$max_char")
+              #echo "se trunco el name de la vulne[$i]"
+              truncated_name=$(echo "$truncated_name_pre" | sed 's/\\/\\\\/g')
+              # echo "Texto truncado a\n  $truncated_name"
+              # Actualizar el campo "name" en el JSON
+              jq ".vulnerabilities[$i].name = \"$truncated_name\"" "gl-dependency-scanning-report.json" > temp.json && mv temp.json "gl-dependency-scanning-report.json"
+              echo "Vulnerabilidad $i: Truncada a $max_char caracteres"
+          else
+              echo "Vulnerabilidad $i: Longitud dentro del límite"
+          fi
+      done
+      echo "Proceso completado."
+    fi
+    
+  allow_failure: false
+  artifacts:
+    when: always
+    reports:
+      dependency_scanning: gl-dependency-scanning-report.json
+    paths:   
+        - gl-dependency-scanning-report.json
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true
+
+
+
+
+# CONTAINER SCANNING
+.container-checkmarx-scan:
+  stage: .post
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-standard, rules]
+  image:
+    name: ${CHECKMARX_DOCKER_IMAGE}
+    #pull_policy: always
+    entrypoint: [""]
+  variables:
+    CX_FLOW_ENABLED_VULNERABILITY_SCANNERS: "sca"
+    JAVA_HOME: "/usr/lib/jvm/java-1.8-openjdk/jre"
+    CHECKMARX_INCREMENTAL: "false"
+    GIT_STRATEGY: clone
+  script:
+    - if [ ! -z ${CONTAINER_DISABLE} ]; then echo "No aplica CONTAINER"; touch gl-container-scanning-report.json; exit 0; fi;
+
+    # - CX_PROJECT=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}') 
+    - |
+      if [ ! -z ${CI_ID_HOPEX} ]; then 
+        echo "Se reutiliza licencia de ID-HOPEX"; 
+        CX_PROJECT=$(echo $CI_ID_HOPEX | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+      else
+        CX_PROJECT=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+      fi;
+    - echo "CX_PROJECT $CX_PROJECT";
+    
+    - CX_TEAM="/CxServer/Pipeline/${CX_PROJECT}" 
+    - SCA_TEAM="/CxServer/Pipeline/${CX_PROJECT}"
+
+    - echo "CHECKMARX_BASE_URL $CHECKMARX_BASE_URL";
+    # - echo "CHECKMARX_PASSWORD $CHECKMARX_PASSWORD";
+    - ls -lstrah
+
+    # COPIAR CERTIFICADO
+    - cat $BANORTE_CA_CERT_BUNDLE  >> banorte.pem
+    - cp banorte.pem /usr/local/share/ca-certificates/   
+    # ACTUALIZAR CERTIFICADOS
+    - update-ca-certificates
+    # Importar a java
+    - keytool -importcert -file banorte.pem -alias banorte -keystore /usr/lib/jvm/java-1.8-openjdk/jre/lib/security/cacerts -storepass changeit  -noprompt 2> /dev/null || echo "Ocurrio un error al importar a cacerts";
+    
+    - cx auth login --base-uri $CHECKMARX_BASE_URL --username CHECKMARX_USERNAME --password CHECKMARX_PASSWORD
+    - cx container scan
+      --image $IMAGE_TO_SCAN
+      --project-name="${CI_PROJECT_NAME}"
+  allow_failure: false
+  artifacts:
+    when: always
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:   
+        - gl-container-scanning-report.json
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true

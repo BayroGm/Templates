@@ -1,0 +1,30 @@
+
+.collection-firestore:
+  stage: deploy
+  image: 
+    name: quay.ocp.banorte.com/base/gcloud-sdk:vai-pipelines
+    pull_policy: always
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  script:
+    - echo "Obtención de script de carga de colleciones"
+    - |
+      curl -o upload-collection.py -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/cloud%2Fgcp%2Fstorage%2Fupload%2Dcollection.py/raw?ref=main"
+    - echo "---------------------------------------------------"
+    - python --version 
+    - python3 --version
+    - python upload-collection.py
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    paths:   
+        - "*.json"

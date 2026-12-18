@@ -1,0 +1,928 @@
+#variables:
+#  HELM_TEMPLATE_SERVER: quay.ocp.banorte.com
+#  HELM_TEMPLATE_PATH: /base/templates-helm/ms:1.0.2
+#  HELM_TEMPLATE_USER: base+quay
+#  HELM_TEMPLATE_PASSWORD: "<PASSWORD_IN_GROUP_DESARROLLO"
+include:
+- local: /general/openshift/anchors/oc-info.yml
+
+.deploy-helm:
+  image: 
+    # Requiere JQ, Git, Helm, 3.17, oc , gettext etc...
+    # https://lnxocpgit1.dev.ocp.banorte.com:5443/devsecops/containers/carga-dockerfile/-/blob/main/Dockerfiles/jq-git-oc.yml?ref_type=heads
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+    revision: ""
+  interruptible: true
+  environment:
+    name: $CI_COMMIT_BRANCH
+  script:
+    # Definir colores
+    - ERROR="\e[91m" && INFO="\e[34m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+
+    # Cambiar a OCI
+    - |
+      
+      if [[ ! -z ${HELM_REPO_URL} ]]; then
+        echo "Se utilizara la url del template helm $HELM_REPO_URL";
+      else 
+        echo "Segunda opción utilizar registry"
+        helm registry login $HELM_TEMPLATE_SERVER -u $HELM_TEMPLATE_USER -p $HELM_TEMPLATE_PASSWORD --insecure
+        HELM_REPO_URL="oci://${HELM_TEMPLATE_SERVER}${HELM_TEMPLATE_PATH}"
+        echo "Se utilizara la url del template helm: $HELM_REPO_URL"
+      fi;
+
+    - |
+      if [[ ! -z ${HOTFIX_BRANCH} ]]; then
+        echo -e "CMD_RELEASE_NAME = $CI_PROJECT_NAME-$HOTFIX_BRANCH"
+        CMD_RELEASE_NAME="$CI_PROJECT_NAME-$HOTFIX_BRANCH"
+        echo "Se omite TEMPORALMENTE el despliegue golden-image-refresh"
+      elif [[ ! -z ${HELM_RELEASE_NAME} ]]; then
+        echo -e "CMD_RELEASE_NAME =  $HELM_RELEASE_NAME"
+        CMD_RELEASE_NAME=$HELM_RELEASE_NAME
+      elif [[ ! -z ${HELM_RELEASE_NAME_WITHOUT_BRANCH} ]]; then
+        echo -e "CMD_RELEASE_NAME =  $CI_PROJECT_NAME_ORIGINAL"
+        CMD_RELEASE_NAME=$CI_PROJECT_NAME_ORIGINAL
+
+      else
+        echo -e "CMD_RELEASE_NAME =  $CI_DEPLOY_NAME"
+        CMD_RELEASE_NAME=$CI_DEPLOY_NAME
+      fi;
+
+    - helm version
+    
+    # Clonar values Helm del Repositorio hermano.
+    - git config --global http.sslVerify false
+    - URL_REPOSITORY="https://access-token:${ACCESS_TOKEN}@${DOMINIO_BAN}/${PATH_REPO_HELM}/values-helm.git"
+    - URL_BASE="https://access-token:${ACCESS_TOKEN}@${DOMINIO_BAN}/"
+    - echo -e "Repository    $URL_REPOSITORY"
+    - git clone "$URL_REPOSITORY" repo_values 2> /dev/null || echo -e "NO existe el repositorio a clonar"
+    - ls repo_values/${CI_PROJECT_NAME} 2> /dev/null || echo -e "No existe la ruta $CI_PROJECT_NAME"
+    - echo "Repo:$CI_PROJECT_NAME"
+    # Validar la existencia del Values Helm
+    - |
+      if [[ ! -z ${HELM_VALUES} ]]; then
+        echo -e "HELM_VALUES =  $HELM_VALUES"
+        cp "./repo_values/${CI_PROJECT_NAME}/$HELM_VALUES" values.yml 2> /dev/null || echo -e "No se pudo copiar el archivo $HELM_VALUES"
+      else
+        echo -e "Se utiliza el nombre default values-$CI_COMMIT_BRANCH.yml"
+        cp "./repo_values/${CI_PROJECT_NAME}/values-$CI_COMMIT_BRANCH.yml" values.yml 2> /dev/null || echo -e "No se pudo copiar el archivo values"
+      fi;
+
+    # Validar existencia del values.yml
+    - |
+      if [[ -e "values.yml" ]]; then
+        valuesPath="values.yml"
+
+        echo -e "Proyecto values-helm encontrado ${SUCCESS} Mostrar el ${valuesPath} ${TXT_CLEAR}" 
+        echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-helm "
+          cat ${valuesPath}
+        echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+      else 
+        echo -e "${ERROR} NO se encontro Proyecto values-helm, se procede a buscar la variable de ambiente ${TXT_CLEAR}"
+        CI_COMMIT_BRANCH_MOD=$(echo -e "$CI_COMMIT_BRANCH" | sed 's/-/_/g')
+        NAME_VAR="values_${CI_COMMIT_BRANCH_MOD}"
+        echo -e "NAME_VAR = $NAME_VAR"
+        if [[ -z "$NAME_VAR" ]]; then
+            cat $NAME_VAR >> values.yml
+            valuesPath="values.yml"
+            echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-helm-repo "
+              cat $valuesPath
+            echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+        else
+            echo -e "NO hay VARIABLES de ambiente configuradas, se procede a utilizar el archivo values del repo"
+
+            if [[ ! -z ${HELM_VALUES} ]]; then
+              echo -e "HELM_VALUES =  $HELM_VALUES"
+              echo -e "Search values in the directory helm => helm/$HELM_VALUES";
+              valuesPath="helm/$HELM_VALUES";
+            else
+              echo -e "Se utiliza el nombre default values-$CI_COMMIT_BRANCH.yml"
+              echo -e "Search values in the directory helm => helm/values-$CI_COMMIT_BRANCH.yml";
+              valuesPath="helm/values-$CI_COMMIT_BRANCH.yml";
+            fi;
+        fi
+      fi
+     
+    # Validar el despliegue anterior
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):show_helm_list[collapsed=true]\r\e[0Khelm-list";
+        echo -e "${INFO} Buscar el despliegue objetivo a remplazar ${TXT_CLEAR}"      
+        echo "Validar estatus del despliegue:$CMD_RELEASE_NAME";
+        helm list -a -f  "$CMD_RELEASE_NAME" -o json ;
+      echo -e "\e[0Ksection_end:$(date +%s):show_helm_list\r\e[0K";
+
+    # 2. Lógica de Desbloqueo (Previene el error "another operation in progress")
+    - |
+      echo -e "${INFO}🔍 Verificando estado del release: $CMD_RELEASE_NAME...${TXT_CLEAR}"
+      # Obtenemos el estado actual del release
+      HELM_STATUS=$(helm status $CMD_RELEASE_NAME -n $OC_NAMESPACE -o json 2>/dev/null | jq -r '.info.status' || echo "NotDeployed")
+      
+      if [[ "$HELM_STATUS" == "pending-upgrade" || "$HELM_STATUS" == "pending-install" ]]; then
+        echo -e "${WARNING}⚠️  Estado bloqueado ($HELM_STATUS) detectado. Ejecutando limpieza forzada...${TXT_CLEAR}"
+        # En Helm 3+, la mejor forma de desbloquear un pending-upgrade que no cede es borrar el secret de la revisión fallida
+        # o realizar un rollback forzado. Aquí optamos por rollback para intentar salvar la versión anterior.
+        helm rollback $CMD_RELEASE_NAME -n $OC_NAMESPACE --force --cleanup-on-fail || echo "No se pudo realizar rollback, procediendo a desinstalar"
+      fi
+
+    # Forzar la eliminación
+    - |
+      if [[ ! -z ${HELM_UNINSTALL_FORCE} ]]; then
+        echo -e "helm uninstall force $CMD_RELEASE_NAME" ;
+        helm uninstall $CMD_RELEASE_NAME 2> /dev/null || echo -e "No se pudo desinstalar $CMD_RELEASE_NAME" 
+      fi;
+      # Crear dynamic values
+      cat $HELM_DYNAMIC_VALUE > dynamic-values.yaml.tpl
+      envsubst < dynamic-values.yaml.tpl > dynamic-values.yaml
+
+      cat $HELM_DYNAMIC_VALUE_OVERRIDE > dynamic-values-override.yaml.tpl
+      envsubst < dynamic-values-override.yaml.tpl > dynamic-values-override.yaml
+
+    # Crear el Helm Deploy
+    - |
+      if [[ -f "Chart.yaml" ]]; then
+        echo -e "Esto es un proyecto HELM " 
+        echo -e "ls helm"
+        helm ls --namespace $OC_NAMESPACE
+        
+        CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --timeout 10m --insecure-skip-tls-verify  --values $valuesPath $CMD_RELEASE_NAME .  --debug"
+
+      else 
+        echo -e "Se utilizara la plantilla helm $HELM_REPO_URL" 
+
+        if [ -z ${HELM_REPO_URL} ]; then  
+           echo -e "${ERROR} Falta asignar la variable HELM_REPO_URL ${TXT_CLEAR}";
+        fi;
+        echo "DEPLOYMENT_STRATEGY=[$DEPLOYMENT_STRATEGY]"
+        # Deppliegue normal
+        if [ -z ${DEPLOYMENT_STRATEGY} ]; then 
+          
+          echo -e "Despliegue Normal, sin estrategia blue/green o canary ";
+
+          if [ -f "$valuesPath" ]; then
+            echo -e "${SUCCESS}"Existe el archivo values para el despliegue" ${TXT_CLEAR}";
+            CMD_DEPLOY="helm upgrade --install --force --debug  --atomic --cleanup-on-fail --wait --timeout 10m --insecure-skip-tls-verify $CMD_RELEASE_NAME $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values $valuesPath --values dynamic-values-override.yaml "
+          else
+            echo -e "NO Existe el archivo values para el despliegue (VALORES DEFAULT)"
+            CMD_DEPLOY="helm upgrade --install --force --debug  --atomic --cleanup-on-fail --wait --timeout 10m --insecure-skip-tls-verify $CMD_RELEASE_NAME $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values dynamic-values-override.yaml "
+          fi;
+
+        # BLOQUE DE BLUE_GREEN
+        elif [[ $DEPLOYMENT_STRATEGY == "blue-green" ]]; then
+            echo -e "Despliegue con estrategia BLUE-GREEN";
+            echo -e "DEPLOY_ACTUAL=$DEPLOY_ACTUAL"
+            echo -e "DEPLOY_PREV=$DEPLOY_PREV"
+            if [[ "$DEPLOY_ACTUAL" == "$DEPLOY_PREV" ]]; then
+              echo -e "PRIMER DESPLIEGUE BLUE-GREEN"
+
+              if [ -f "$valuesPath" ]; then
+                echo -e "Existe el archivo values para el despliegue"
+                CMD_DEPLOY1="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-blue  $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values $valuesPath --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-blue,secret.name=${CMD_RELEASE_NAME}-blue --debug"
+                CMD_DEPLOY2="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-green $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values $valuesPath --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-green,secret.name=${CMD_RELEASE_NAME}-green --debug"
+              else
+                echo -e "NO Existe el archivo values para el despliegue (VALORES DEFAULT)"
+                CMD_DEPLOY1="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-blue  $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-blue,secret.name=${CMD_RELEASE_NAME}-blue --debug"
+                CMD_DEPLOY2="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-green $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-green,secret.name=${CMD_RELEASE_NAME}-green --debug"
+              fi;
+            else
+              # helm uninstall $CMD_RELEASE_NAME-$DEPLOY_ACTUAL 2> /dev/null || echo -e "No se pudo desinstalar $CMD_RELEASE_NAME-$DEPLOY_ACTUAL" # eliminar
+              # echo -e "Despliegue $CMD_RELEASE_NAME-$DEPLOY_ACTUAL"
+
+              echo "Validar estatus del despliegue DeployActual:$CMD_RELEASE_NAME-$DEPLOY_ACTUAL";
+              helm list -a -f  "$CMD_RELEASE_NAME-$DEPLOY_ACTUAL" -o json;
+              RELEASE_NAME_FALLIDO=$(helm list -a  -o json | jq -r '.[] | select(.name == "$CMD_RELEASE_NAME-$DEPLOY_ACTUAL" and .status != "Deployed") | .name' );
+              if [[ ! -z ${RELEASE_NAME_FALLIDO} ]]; then
+                helm history $RELEASE_NAME_FALLIDO  2> /dev/null || echo "Sin Despliegue Actual" ;
+                echo "Release a eliminar $RELEASE_NAME_FALLIDO";
+                helm uninstall $RELEASE_NAME_FALLIDO 2> /dev/null || echo -e "No hay despliegue previo deployado, $RELEASE_NAME_FALLIDO" # eliminar helm fallido para asi mantener los despliegues en Upgrade solamente
+              else
+                echo "No hay RELEASE_NAME_FALLIDO $CMD_RELEASE_NAME-$DEPLOY_ACTUAL "
+              fi;
+
+              if [ -f "$valuesPath" ]; then
+                echo -e "Existe el archivo values para el despliegue"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-$DEPLOY_ACTUAL $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml  --values $valuesPath --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-${DEPLOY_ACTUAL},secret.name=${CMD_RELEASE_NAME}-${DEPLOY_ACTUAL} --debug"
+              else
+                echo -e "NO Existe el archivo values para el despliegue (VALORES DEFAULT)"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-$DEPLOY_ACTUAL $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-${DEPLOY_ACTUAL},secret.name=${CMD_RELEASE_NAME}-${DEPLOY_ACTUAL} --debug"
+              fi;
+              
+            fi;
+        
+
+      elif [[ $DEPLOYMENT_STRATEGY == "canary" ]]; then
+        echo -e "Despliegue con estrategia CANARY";
+        echo -e "DEPLOY_INICIAL=$DEPLOY_INICIAL";
+
+        #  PRIMER DEPLOY (stable + canary)
+        if [[ "$DEPLOY_INICIAL" == "true" ]]; then
+          echo -e "PRIMER CANARY";
+
+          if [ -f "$valuesPath" ]; then
+            echo -e "Existe el archivo values para el despliegue"
+            echo 
+            # STABLE
+            CMD_DEPLOY_STABLE="helm upgrade --install --atomic  --wait --timeout 10m0s \
+            $CMD_RELEASE_NAME-stable $HELM_REPO_URL -n $OC_NAMESPACE \
+            --values dynamic-values.yaml --values $valuesPath --values dynamic-values-override.yaml \
+            --set configmap.name=${CMD_RELEASE_NAME},secret.name=${CMD_RELEASE_NAME} --debug"
+
+            # CANARY
+            CMD_DEPLOY_CANARY="helm upgrade --install --atomic   --timeout 10m0s  --cleanup-on-fail --wait --insecure-skip-tls-verify \
+            $CMD_RELEASE_NAME-canary $HELM_REPO_URL -n $OC_NAMESPACE  \
+            --values dynamic-values.yaml --values $valuesPath --values dynamic-values-override.yaml --wait --insecure-skip-tls-verify \
+            --set configmap.name=${CMD_RELEASE_NAME}-canary,secret.name=${CMD_RELEASE_NAME}-canary --debug"
+
+          else
+            echo -e "NO Existe values → usando defaults"
+
+            CMD_DEPLOY_STABLE="helm upgrade --install --atomic   --timeout 10m0s --wait --insecure-skip-tls-verify  \
+            $CMD_RELEASE_NAME-stable $HELM_REPO_URL -n $OC_NAMESPACE \
+            --values dynamic-values.yaml --values dynamic-values-override.yaml \
+            --set configmap.name=${CMD_RELEASE_NAME},secret.name=${CMD_RELEASE_NAME} --debug"
+
+            CMD_DEPLOY_CANARY="helm upgrade --install --atomic  --wait --insecure-skip-tls-verify  --timeout 10m0s \
+            $CMD_RELEASE_NAME-canary $HELM_REPO_URL -n $OC_NAMESPACE \
+            --values dynamic-values.yaml --values dynamic-values-override.yaml \
+            --set configmap.name=${CMD_RELEASE_NAME}-canary,secret.name=${CMD_RELEASE_NAME}-canary --debug"
+          fi;
+
+        else
+          # CANARY YA EXISTE → SOLO ACTUALIZAR CANARY
+          echo "ACTUALIZANDO CANARY EXISTENTE";
+
+          RELEASE_NAME_FALLIDO=$(helm list -a -o json | jq -r \
+            ".[] | select(.name == \"$CMD_RELEASE_NAME-canary\" and .status != \"deployed\") | .name");
+
+          if [[ ! -z ${RELEASE_NAME_FALLIDO} ]]; then
+            echo "Eliminando release fallido: $RELEASE_NAME_FALLIDO";
+            helm uninstall $RELEASE_NAME_FALLIDO || echo "No se pudo eliminar";
+          fi;
+
+          if [ -f "$valuesPath" ]; then
+            CMD_DEPLOY_CANARY="helm upgrade --install --atomic  --wait --insecure-skip-tls-verify  --timeout 10m0s \
+            $CMD_RELEASE_NAME-canary $HELM_REPO_URL -n $OC_NAMESPACE \
+            --values dynamic-values.yaml --values $valuesPath --values dynamic-values-override.yaml \
+            --set configmap.name=${CMD_RELEASE_NAME}-canary,secret.name=${CMD_RELEASE_NAME}-canary --debug"
+          else
+            CMD_DEPLOY_CANARY="helm upgrade --install --atomic  --wait --insecure-skip-tls-verify --timeout 10m0s \
+            $CMD_RELEASE_NAME-canary $HELM_REPO_URL -n $OC_NAMESPACE \
+            --values dynamic-values.yaml --values dynamic-values-override.yaml \
+            --set configmap.name=${CMD_RELEASE_NAME}-canary,secret.name=${CMD_RELEASE_NAME}-canary --debug"
+          fi;
+
+        fi;
+
+
+          else
+            echo -e "Estrategia de despliegue NO RECONOCIDA";
+          fi
+
+      fi;
+
+    - echo -e "IMAGEN a desplegar ${WARNING} ${CI_REGISTRY_IMAG_QUAY} ${TXT_CLEAR}"  
+
+    # Crear los valores dinámicos
+    # Usaremos una variable temporal para construir el contenido YAML
+   
+    - echo -e "\e[0Ksection_start:$(date +%s):show_variables_dinamicas[collapsed=true]\r\e[0Kvalues-dinamico"
+    - |
+
+     
+      cat $HELM_DYNAMIC_VALUE > dynamic-values.yaml.tpl
+      echo "Archivo de plantilla de HELM_DYNAMIC_VALUE"
+      cat dynamic-values.yaml.tpl;
+      echo "Subsitución de variables"
+      envsubst < dynamic-values.yaml.tpl > dynamic-values.yaml
+      echo "Resultado"
+      cat dynamic-values.yaml
+
+      cat $HELM_DYNAMIC_VALUE_OVERRIDE > dynamic-values-override.yaml.tpl
+      echo "Archivo de plantilla de HELM_DYNAMIC_VALUE_OVERRIDE"
+      cat dynamic-values-override.yaml.tpl;
+      echo "Subsitución de variables"
+      envsubst < dynamic-values-override.yaml.tpl > dynamic-values-override.yaml
+      echo "Resultado que Sobrescriben los values-helm"
+      cat dynamic-values-override.yaml
+
+    - echo -e "\e[0Ksection_end:$(date +%s):show_variables_dinamicas\r\e[0K"
+
+    - |
+
+      echo -e "${INFO}Variables a considerar para el despliegue\nCI_REGISTRY_IMAG_QUAY: $CI_REGISTRY_IMAG_QUAY\nCMD_RELEASE_NAME: $CMD_RELEASE_NAME\nHELM_REPO_URL: $HELM_REPO_URL";
+      
+
+      if [ -f "$valuesPath" ]; then
+        echo -e "${SUCCESS}Existe el archivo values para el helm template ${TXT_CLEAR}";
+        CMD_HELM_TEMPLATE="helm template --insecure-skip-tls-verify $CMD_RELEASE_NAME $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml  --values $valuesPath --values dynamic-values-override.yaml   > final_manifest.yml "
+       else
+        echo -e "${WARNING} NO Existe el archivo values para el helm template VALORES DEFAULT ${TXT_CLEAR}";
+        CMD_HELM_TEMPLATE="helm template --insecure-skip-tls-verify $CMD_RELEASE_NAME $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml --values dynamic-values-override.yaml > final_manifest.yml"
+       fi;
+      
+      
+      echo -e "\e[0Ksection_start:$(date +%s):show_helm_template_sinvalues[collapsed=true]\r\e[0Khelm-template";
+        echo "$CMD_HELM_TEMPLATE";
+        eval "$CMD_HELM_TEMPLATE";      
+        cat final_manifest.yml
+
+
+
+
+      
+
+
+
+      echo -e "\e[0Ksection_end:$(date +%s):show_helm_template_sinvalues\r\e[0K";
+      
+      echo "Fin de HelmTemplate"
+      BRANCH="main"
+      NOMBRE_ARCHIVO="manifest-$CLUSTER_NAME.yml"
+      RUTA_ARCHIVO="$CI_COMMIT_BRANCH"
+      CONTENT_COMMIT="UPDATE MANIFEST"
+      echo "$BRANCH"
+      echo "$NOMBRE_ARCHIVO"
+      echo "$RUTA_ARCHIVO"
+      CONTENT="$(cat final_manifest.yml)"
+      NEW_PROJECT_NAME="platform-gitops"
+      ## RESULT = NOMBRE DEL NAMPESPACE
+      RESULT=$(curl -k --silent --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects?search=$NEW_PROJECT_NAME")
+      
+      ENCODED_NAMESPACE=$(echo "$CI_PROJECT_NAMESPACE" | sed 's/\//%2F/g')
+      PROJECT_ID=$(echo "$RESULT" | jq -r \
+        ".[] | select(.path==\"$NEW_PROJECT_NAME\" and .namespace.full_path==\"$CI_PROJECT_NAMESPACE\") | .id")
+      echo "$PROJECT_ID"
+
+      if [ -z "$PROJECT_ID" ]; then
+        echo "Creando Proyecto"
+
+        GROUP_ID=$(curl -s -k \
+          --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+          "$CI_API_V4_URL/groups/$ENCODED_NAMESPACE" \
+          | jq -r '.id')
+
+        echo "Grupo encontrado:$GROUP_ID"
+
+        URL_IMAGEN_NEW_PROJECT="$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/icons%2FArgoCD.png/raw?ref=main"
+        echo "DownloadIcon $URL_IMAGEN_NEW_PROJECT";
+        curl -o avatar.png -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$URL_IMAGEN_NEW_PROJECT";
+        ls -lstrah 
+
+        RESULT=$(curl -s -k --request POST "$CI_API_V4_URL/projects" \
+          --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+          --form "name=platform-gitops" \
+          --form "namespace_id=$GROUP_ID" \
+          --form "visibility=private" \
+          --form "avatar=@avatar.png" \
+          --form "default_branch=dev"
+          )
+        
+
+        echo "$RESULT"   # debug opcional
+
+        PROJECT_ID=$(echo "$RESULT" | jq -r '.id')
+
+        echo "PROJECT_ID=$PROJECT_ID"
+        echo "BORRANDO COMPLIANCE"
+
+        GID="gid://gitlab/Project/$PROJECT_ID"
+
+        BODY=$(jq -n \
+        --arg gid "$GID" \
+        '{
+          query: "mutation ($gid: ProjectID!) {
+            projectSetComplianceFramework(
+              input: {
+                projectId: $gid,
+                complianceFrameworkId: null
+              }
+            ) {
+              errors
+            }
+          }",
+          variables: { gid: $gid }
+        }')
+
+        echo "BODY:"
+        echo "$BODY"
+
+      respond_curl=$(curl -s -k "$CI_API_GRAPHQL_URL" \
+        -H "Content-Type: application/json" \
+        -H "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+        --data "$BODY")
+
+      
+        echo "$respond_curl"
+
+
+
+        if [ -z "$PROJECT_ID" ] || [ "$PROJECT_ID" = "null" ]; then
+          echo "no se encontro el proyecto"
+          exit 0
+        fi
+      fi
+
+
+      REPOSITORIO="$PROJECT_ID"
+
+      echo "Project ID encontrado:$REPOSITORIO"
+
+    - !reference [.commit-file, script]
+
+    
+    # Hacer el Helm Template
+    # - |
+
+    #   # 1. Obtener grupo base
+    #   BASE_GROUP=$(echo "$CI_PROJECT_URL" | sed -E 's#/[^/]+$##')
+
+    #   # 2. Ruta del repo helm_history
+    #   TARGET_PATH=$(echo "$BASE_GROUP/helm_history" | sed 's#https://gitlab.com/##')
+
+    #   # 3. Encode para API
+    #   ENCODED_PATH=$(echo "$TARGET_PATH" | sed 's#/#%2F#g')
+
+    #   echo "Repo destino: $TARGET_PATH"
+    #   # 4. Obtener PROJECT_ID
+    #   PROJECT_ID_MANIFEST=$CI_PROJECT_ID
+
+    #   echo "Project ID: $PROJECT_ID_MANIFEST"
+
+
+    #   # 6. Definir path archivo (encodeado)
+    #   FILE_PATH="manifest.yaml"
+
+    #   echo "$FILE_PATH"
+
+    #   # 7. Intentar UPDATE primero
+    #   echo "updateando el manifest"
+    #   RESPONSE=$(curl -s -o -k /dev/null -w "%{http_code}" \
+    #     --request PUT "$CI_API_V4_URL/projects/$PROJECT_ID_MANIFEST/repository/files/$FILE_PATH" \
+    #     --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+    #     --header "Content-Type: application/json" \
+    #     --data "{
+    #       \"branch\": \"main\",
+    #       \"content\": \"content@final_manifest.yml\",
+    #       \"commit_message\": \"Update manifest $(date +%F_%T)\"
+    #     }")
+    #   echo "$RESPONSE"
+
+    #   # 8. Si no existe → CREATE
+    #   echo  "# 8. Si no existe → CREATE"
+    #   if [ "$RESPONSE" = "404" ]; then
+    #     echo "Archivo no existe, creando..."
+
+    #     curl --request POST -k "$CI_API_V4_URL/projects/$PROJECT_ID_MANIFEST/repository/files/$FILE_PATH" \
+    #       --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+    #       --header "Content-Type: application/json" \
+    #       --data "{
+    #         \"branch\": \"main\",
+    #         \"content\": \"content@final_manifest.yml\",
+    #         \"commit_message\": \"Create manifest $(date +%F_%T)\"
+    #       }"
+    #   fi
+    #    echo "$RESPONSE"
+    - |
+
+      if [[ "$DEPLOYMENT_STRATEGY" == "canary" ]]; then
+
+        if [[ ! -z ${CMD_DEPLOY_STABLE} && ! -z ${CMD_DEPLOY_CANARY} ]]; then
+          echo "🚀 PRIMER CANARY (stable + canary)"
+
+
+          echo "Deploy STABLE"
+
+          echo "🧹 Limpiando stable previo (evitar conflicto) NO"
+          echo "release = $CMD_RELEASE_NAME"
+          # helm uninstall ${CMD_RELEASE_NAME}-stable -n $OC_NAMESPACE || true
+          sleep 5
+
+          echo "$CMD_DEPLOY_STABLE"
+          eval "$CMD_DEPLOY_STABLE"
+
+          echo "Deploy STABLE"
+          echo "$CMD_DEPLOY_STABLE"
+          eval "$CMD_DEPLOY_STABLE"
+
+          echo "Deploy CANARY"
+          echo "$CMD_DEPLOY_CANARY"
+          eval "$CMD_DEPLOY_CANARY"
+
+        elif [[ ! -z ${CMD_DEPLOY_CANARY} ]]; then
+          echo "🚀 ACTUALIZANDO CANARY"
+
+          echo "release = $CMD_RELEASE_NAME"
+          echo "🧹 Limpiando release canary previo (evitar conflicto) NO"
+          # helm uninstall ${CMD_RELEASE_NAME}-canary -n $OC_NAMESPACE || true
+          
+          echo "$CMD_DEPLOY_CANARY"
+
+          eval "$CMD_DEPLOY_CANARY"
+          
+    
+        else
+          echo "❌ Error: no hay comandos canary"
+          exit 1
+        fi
+
+      elif [[ ! -z ${CMD_DEPLOY1} && ! -z ${CMD_DEPLOY2} ]]; then
+
+        echo "Ejecución del Despliegue HELM Blue/Green";
+        echo -e "Despliegue BLUE"
+        echo -e "$CMD_DEPLOY1"
+        eval "$CMD_DEPLOY1" 
+        echo -e "Despliegue GREEN"
+        echo -e "$CMD_DEPLOY2"
+        eval "$CMD_DEPLOY2"
+        echo -e "Despliegue inicial BLUE-GREEN"
+
+      else
+
+        echo "Ejecución del Despliegue HELM";
+        echo -e "$CMD_DEPLOY"
+        eval "$CMD_DEPLOY"
+      fi;
+      # ✅ Inicializar route SOLO si es primer canary real
+
+      if [[ "$DEPLOYMENT_STRATEGY" == "canary" ]]; then
+        ROUTE_NAME="$CMD_RELEASE_NAME-canary"
+
+        if oc get route "$ROUTE_NAME" -n "$OC_NAMESPACE" >/dev/null 2>&1; then
+
+          oc patch route/$ROUTE_NAME -n $OC_NAMESPACE --type=merge -p '{
+            "spec": {
+              "to": {
+                "name": "'"${CMD_RELEASE_NAME}"'-stable",
+                "weight": 100
+              },
+              "alternateBackends": [
+                {
+                  "kind": "Service",
+                  "name": "'"${CMD_RELEASE_NAME}"'-canary",
+                  "weight": 0
+                }
+              ]
+            }
+          }'
+
+        else
+          echo "⚠️ Route $ROUTE_NAME no existe todavía"
+        fi
+      fi
+      
+
+    - |
+      oc project "$OC_NAMESPACE"
+
+      if [[ "$DEPLOYMENT_STRATEGY" == "blue-green" && ! -z "$DEPLOY_ACTUAL" && "$DEPLOY_ACTUAL" != "$DEPLOY_PREV" ]]; then
+        DEPLOYMENT_NAME="$CMD_RELEASE_NAME-$DEPLOY_ACTUAL"
+      
+      elif [[ "$DEPLOYMENT_STRATEGY" == "canary" ]]; then
+
+        if [[ "$DEPLOY_INICIAL" == "true" ]]; then
+          DEPLOYMENT_NAME="$CMD_RELEASE_NAME-stable"
+        else
+          DEPLOYMENT_NAME="$CMD_RELEASE_NAME-canary"
+        fi
+
+      else
+        DEPLOYMENT_NAME="$CMD_RELEASE_NAME"
+      fi
+
+      echo "DEPLOYMENT_NAME=$DEPLOYMENT_NAME"
+
+ 
+      if [[ "$DEPLOYMENT_STRATEGY" == "canary" ]]; then
+        REVISION="$(helm history "$DEPLOYMENT_NAME" -n "$OC_NAMESPACE" -o json 2>/dev/null | jq -r '.[-1].revision')"
+      else
+        REVISION="$(helm history "$CMD_RELEASE_NAME" -n "$OC_NAMESPACE" -o json 2>/dev/null | jq -r '.[-1].revision')"
+      fi
+
+      echo "REVISION=$REVISION"
+
+
+      echo "REVISION=$REVISION" > build.env
+      echo "DEPLOYMENT_NAME=$DEPLOYMENT_NAME" >> build.env
+      echo "OC_NAMESPACE=$OC_NAMESPACE" >> build.env
+
+      curl -o rollout.py -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Frollout.py/raw?ref=main"
+      python3 rollout.py "$REVISION" "$DEPLOYMENT_NAME" "$OC_NAMESPACE" "$OPENSHIFT_SERVER" "$OC_DEPLOYMENT_TYPE" "$OPENSHIFT_TOKEN" "$CLUSTER_NAME"
+
+    # Customizacion
+    - |
+      if [[ ! -z ${ALIAS_IP} && ! -z ${ALIAS_HOSTNAME}  ]]; then
+        echo -e "Patch HostAliases"
+        sleep 20
+        oc patch deployment $CMD_RELEASE_NAME --patch="{\"spec\":{\"template\":{\"spec\":{\"hostAliases\":[{\"ip\":\"$ALIAS_IP\",\"hostnames\":[\"$ALIAS_HOSTNAME\"]}]}}}}"
+      fi;
+
+  tags:
+    - $RUNNER_DOCKER
+  
+  artifacts:
+    paths:
+      - pipe-rollout.yml
+
+
+
+.deploy-vanity-helm:
+  image: 
+      name: quay.ocp.banorte.com/base/helm 
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  interruptible: true
+  environment:
+    name: $CI_COMMIT_BRANCH
+  script:
+    - echo -e ".deploy-vanity-helm.yml"
+
+    # Cambiar a OCI
+    - |
+      
+      if [[ ! -z ${HELM_REPO_URL} ]]; then
+        echo "Se utilizara la url del template helm $HELM_REPO_URL";
+      else 
+        echo "Segunda opción utilizar registry"
+        helm registry login $HELM_TEMPLATE_SERVER -u $HELM_TEMPLATE_USER -p $HELM_TEMPLATE_PASSWORD --insecure 
+        HELM_REPO_URL="oci://${HELM_TEMPLATE_SERVER}${HELM_TEMPLATE_PATH}"
+        echo "Se utilizara la url del template helm: $HELM_REPO_URL"
+      fi;
+
+    - |
+      if [[ ! -z ${HELM_RELEASE_NAME} ]]; then
+        echo -e "CMD_RELEASE_NAME =  $HELM_RELEASE_NAME"
+        CMD_RELEASE_NAME=$HELM_RELEASE_NAME
+      else
+        echo -e "CMD_RELEASE_NAME =  $CI_DEPLOY_NAME"
+        CMD_RELEASE_NAME=$CI_DEPLOY_NAME
+      fi;
+
+    - echo -e "Helm Vesion"
+    
+    
+    - helm version
+
+    # Clonar values Helm del Repositorio hermano.
+    - git config --global http.sslVerify false
+    - URL_REPOSITORY="https://access-token:${ACCESS_TOKEN}@${DOMINIO_BAN}/${PATH_REPO_HELM}/values-helm.git"
+    - echo -e "Repository    $URL_REPOSITORY"
+    - git clone "$URL_REPOSITORY" repo_values 2> /dev/null || echo -e "NO existe el repositorio a clonar"
+    - ls repo_values/${CI_PROJECT_NAME} 2> /dev/null || echo -e "No existe la ruta $CI_PROJECT_NAME"
+
+    - echo -e "Info Exec $CI_PROJECT_NAME"
+  
+
+    - |
+      if [[ ! -z ${HELM_VALUES} ]]; then
+        echo -e "HELM_VALUES =  $HELM_VALUES"
+        cp "./repo_values/${CI_PROJECT_NAME}/$HELM_VALUES" values.yml 2> /dev/null || echo -e "No se pudo copiar el archivo $HELM_VALUES"
+      else
+        echo -e "Se utiliza el nombre default values-$CI_COMMIT_BRANCH.yml"
+        cp "./repo_values/${CI_PROJECT_NAME}/values-$CI_COMMIT_BRANCH.yml" values.yml 2> /dev/null || echo -e "No se pudo copiar el archivo values"
+      fi;
+
+    - |
+      if [[ -e "values.yml" ]]; then
+        valuesPath="values.yml"
+        echo -e "Proyecto values-helm encontrado" 
+        echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-helm "
+        cat values.yml
+        echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+      else 
+        echo -e "NO se encontro Proyecto values-helm, se procede a buscar la variable de ambiente"
+        CI_COMMIT_BRANCH_MOD=$(echo -e "$CI_COMMIT_BRANCH" | sed 's/-/_/g')
+        NAME_VAR="values_${CI_COMMIT_BRANCH_MOD}"
+        echo -e "NAME_VAR = $NAME_VAR"
+        if [[ -z "$NAME_VAR" ]]; then
+            cat $NAME_VAR >> values.yml
+            valuesPath="values.yml"
+            echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-helm-repo "
+            cat values.yml
+            echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+        else
+            echo -e "${ERROR} NO hay VARIABLES de ambiente configuradas, se procede a utilizar el archivo values del repo ${TXT_CLEAR}"
+            # echo -e "Buscando  => helm/values-$CI_COMMIT_BRANCH.yml";
+            # valuesPath="helm/values-$CI_COMMIT_BRANCH.yml";
+
+            if [[ ! -z ${HELM_VALUES} ]]; then
+              echo -e "HELM_VALUES =  $HELM_VALUES"
+              echo -e "Buscando helm/$VALUES_HELM";
+              valuesPath="helm/$VALUES_HELM";
+            else
+              echo -e "Se utiliza el nombre default values-$CI_COMMIT_BRANCH.yml"
+              echo -e "Buscando  => helm/values-$CI_COMMIT_BRANCH.yml";
+              valuesPath="helm/values-$CI_COMMIT_BRANCH.yml";
+            fi;
+
+        fi
+
+      fi
+
+
+    - |
+      if [[ -f "Chart.yaml" ]]; then
+        echo -e "Proyecto HELM encontrado" 
+        
+        echo -e "ls normal"
+        helm ls --namespace $OC_NAMESPACE
+        
+        helm ls -a -n $OC_NAMESPACE
+
+        echo -e "Haciendo ROLLBACK de release flotante"
+        echo -e "ls de releases flotantes"
+
+        helm ls -a -n $OC_NAMESPACE
+
+        echo "Validar estatus del despliegue Vanity :$CMD_RELEASE_NAME";
+        helm list -a -f  "$CMD_RELEASE_NAME" -o json ;
+        RELEASE_NAME_FALLIDO=$(helm list -a -o json | jq -r '.[] | select(.name == "$CMD_RELEASE_NAME" and .status != "Deployed") | .name' );
+        if [[ ! -z ${RELEASE_NAME_FALLIDO} ]]; then
+          helm history $RELEASE_NAME_FALLIDO 2> /dev/null ;
+          echo "Release a eliminar $RELEASE_NAME_FALLIDO";
+          helm uninstall $RELEASE_NAME_FALLIDO 2> /dev/null || echo -e "No hay despliegue previo deployado, $RELEASE_NAME_FALLIDO" # eliminar helm fallido para asi mantener los despliegues en Upgrade solamente
+        fi;
+
+        CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --timeout 10m --insecure-skip-tls-verify  --values $valuesPath $CMD_RELEASE_NAME .  --debug"
+
+      else 
+        echo -e "No existe proyecto HELM propio" 
+
+
+        if [ -z ${HELM_REPO_URL} ]; then  
+          echo -e "ERROR Falta asignar la variable HELM_REPO_URL";
+        fi;
+
+        echo -e "DEPLOY_ACTUAL=$DEPLOY_ACTUAL"
+        echo -e "DEPLOY_PREV=$DEPLOY_PREV"
+
+        if [[ $DEPLOYMENT_STRATEGY == "blue-green" ]]; then
+          echo -e "Despliegue de VANITY con estrategia BLUE-GREEN"; 
+          helm uninstall $CMD_RELEASE_NAME-vanity 2> /dev/null || echo -e "No se pudo desinstalar la vanity" # eliminar
+          if [[ $DEPLOY_ACTUAL == "blue" ]]; then
+            # El pipeline corresponde a un despliegue BLUE
+            if [[ "$CI_JOB_NAME" == *"rollback"* ]]; then
+
+              echo -e "Activando despliegue GREEN como ROLLBACK"
+
+              if [[ $RESOURCE_STRATEGY == "route" ]]; then
+                echo -e "ROLLBACK mediante ROUTE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,vanity.name=${CMD_RELEASE_NAME}-vanity,vanity.service=${CMD_RELEASE_NAME},vanity.weight.blue=0,vanity.weight.green=100 --debug"
+              elif [[ $RESOURCE_STRATEGY == "service" ]]; then
+                echo -e "ROLLBACK mediante mediante SERVICE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,serviceVanity.name=${CMD_RELEASE_NAME}-vanity,serviceVanity.appSelector=${CMD_RELEASE_NAME}-green --debug"
+              else
+                echo -e "ROLLBACK mediante mediante RECURSO NO IDENTIFICADO ($RESx|OURCE_STRATEGY)"
+                exit 1
+              fi;
+
+              if [[ $TURN_OFF_STRATEGY == "true" ]]; then
+                echo -e "Se REINICIA instancia GREEN"
+                CMD_DEPLOY_TO1="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-green $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set image.repository=${IMAGE_GREEN},vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-green,secret.name=${CMD_RELEASE_NAME}-green --debug"
+                echo -e "Se APAGA instancia BLUE"
+                CMD_DEPLOY_TO2="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-blue $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml  --values $valuesPath --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-blue,secret.name=${CMD_RELEASE_NAME}-blue,hpa.enabled=false,replicaCount=0 --debug"
+              else
+                echo -e "Se mantienen ambos despliegues B y G"
+              fi;
+
+            else
+
+              echo -e "Activando despliegue BLUE"
+
+              if [[ $RESOURCE_STRATEGY == "route" ]]; then
+                echo -e "Activacion mediante ROUTE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,vanity.name=${CMD_RELEASE_NAME}-vanity,vanity.service=${CMD_RELEASE_NAME},vanity.weight.blue=100,vanity.weight.green=0 --debug"
+              elif [[ $RESOURCE_STRATEGY == "service" ]]; then
+                echo -e "Activacion mediante SERVICE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,serviceVanity.name=${CMD_RELEASE_NAME}-vanity,serviceVanity.appSelector=${CMD_RELEASE_NAME}-blue --debug"
+              else
+                echo -e "Activacion mediante  RECURSO NO IDENTIFICADO ($RESOURCE_STRATEGY)"
+                exit 1
+              fi;
+
+              if [[ $TURN_OFF_STRATEGY == "true" ]]; then
+                echo -e "Se APAGA instancia GREEN"
+                CMD_DEPLOY_TO1="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-green $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set image.repository=${IMAGE_GREEN},vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-green,secret.name=${CMD_RELEASE_NAME}-green,hpa.enabled=false,replicaCount=0 --debug"
+              else
+                echo -e "Se mantienen ambos despliegues B y G"
+              fi;
+
+              
+            fi;
+          else
+            # El pipeline corresponde a un despliegue GREEN
+            if [[ "$CI_JOB_NAME" == *"rollback"* ]]; then
+
+              echo -e "Activando despliegue BLUE como ROLLBACK"
+
+              if [[ $RESOURCE_STRATEGY == "route" ]]; then
+                echo -e "ROLLBACK mediante ROUTE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,vanity.name=${CMD_RELEASE_NAME}-vanity,vanity.service=${CMD_RELEASE_NAME},vanity.weight.blue=100,vanity.weight.green=0 --debug"
+              elif [[ $RESOURCE_STRATEGY == "service" ]]; then
+                echo -e "ROLLBACK mediante mediante SERVICE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,serviceVanity.name=${CMD_RELEASE_NAME}-vanity,serviceVanity.appSelector=${CMD_RELEASE_NAME}-blue --debug"
+              else
+                echo -e "ROLLBACK mediante mediante RECURSO NO IDENTIFICADO ($RESOURCE_STRATEGY)"
+                exit 1
+              fi;
+
+              if [[ $TURN_OFF_STRATEGY == "true" ]]; then
+                echo -e "Se REINICIA instancia BLUE"
+                CMD_DEPLOY_TO1="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-blue $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set image.repository=${IMAGE_BLUE},vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-blue,secret.name=${CMD_RELEASE_NAME}-blue --debug"
+                echo -e "Se APAGA instancia GREEN"
+                CMD_DEPLOY_TO2="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-green $HELM_REPO_URL -n $OC_NAMESPACE --values dynamic-values.yaml  --values $valuesPath --values dynamic-values-override.yaml --set vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-green,secret.name=${CMD_RELEASE_NAME}-green,hpa.enabled=false,replicaCount=0 --debug"              
+              else
+                echo -e "Se mantienen ambos despliegues B y G"
+              fi;
+
+            else
+
+              echo -e "Activando despliegue GREEN"
+
+              if [[ $RESOURCE_STRATEGY == "route" ]]; then
+                echo -e "Activacion mediante ROUTE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,vanity.name=${CMD_RELEASE_NAME}-vanity,vanity.service=${CMD_RELEASE_NAME},vanity.weight.blue=0,vanity.weight.green=100 --debug"
+              elif [[ $RESOURCE_STRATEGY == "service" ]]; then
+                echo -e "Activacion mediante SERVICE"
+                CMD_DEPLOY="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-vanity $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set deployment.create=false,serviceVanity.name=${CMD_RELEASE_NAME}-vanity,serviceVanity.appSelector=${CMD_RELEASE_NAME}-green --debug"
+              else
+                echo -e "Activacion mediante  RECURSO NO IDENTIFICADO ($RESOURCE_STRATEGY)"
+                exit 1
+              fi;
+
+              if [[ $TURN_OFF_STRATEGY == "true" ]]; then
+                echo -e "Se APAGA instancia BLUE"
+                CMD_DEPLOY_TO1="helm upgrade --install  --atomic --cleanup-on-fail --wait --insecure-skip-tls-verify $CMD_RELEASE_NAME-blue $HELM_REPO_URL -n $OC_NAMESPACE --values $valuesPath --set image.repository=${IMAGE_BLUE},vanity.create=false,serviceVanity.create=false,configmap.name=${CMD_RELEASE_NAME}-blue,secret.name=${CMD_RELEASE_NAME}-blue,hpa.enabled=false,replicaCount=0 --debug"
+              else
+                echo -e "Se mantienen ambos despliegues B y G"
+              fi;
+
+            fi;
+            
+          fi;
+          
+        else
+          if [[ $DEPLOYMENT_STRATEGY == "canary" ]]; then
+            echo -e "Despliegue de VANITY con estrategia CANARY"; 
+          else
+            echo -e "Estrategia de despliegue NO RECONOCIDA";
+          fi
+        fi;
+      fi
+    
+    # Crear los valores dinámicos
+    # Usaremos una variable temporal para construir el contenido YAML
+    
+    - echo -e "\e[0Ksection_start:$(date +%s):show_variables_dinamicas[collapsed=true]\r\e[0Kvalues-dinamico"
+    - |
+     
+      cat $HELM_DYNAMIC_VALUE > dynamic-values.yaml.tpl
+      echo "Archivo de plantilla de HELM_DYNAMIC_VALUE"
+      cat dynamic-values.yaml.tpl;
+      echo "Subsitución de variables"
+      envsubst < dynamic-values.yaml.tpl > dynamic-values.yaml
+      echo "Resultado"
+      cat dynamic-values.yaml
+
+      cat $HELM_DYNAMIC_VALUE_OVERRIDE > dynamic-values-override.yaml.tpl
+      echo "Archivo de plantilla de HELM_DYNAMIC_VALUE_OVERRIDE"
+      cat dynamic-values-override.yaml.tpl;
+      echo "Subsitución de variables"
+      envsubst < dynamic-values-override.yaml.tpl > dynamic-values-override.yaml
+      echo "Resultado que Sobrescriben los values-helm"
+      cat dynamic-values-override.yaml
+
+    - echo -e "\e[0Ksection_end:$(date +%s):show_variables_dinamicas\r\e[0K"
+    
+    - echo -e "$CMD_DEPLOY"
+
+    - echo "Ejecución del Despliegue HELM";
+    
+    - |
+      if [[ ! -z ${CMD_DEPLOY_CANARY} && ! -z ${CMD_DEPLOY_STABLE}  ]]; then
+        echo "desplegando stable,canary"
+        eval "$CMD_DEPLOY_STABLE" 
+        eval "$CMD_DEPLOY_CANARY"
+
+      elif [[ ! -z ${CMD_DEPLOY1} && ! -z ${CMD_DEPLOY2}  ]]; then
+        eval "$CMD_DEPLOY1" 
+        eval "$CMD_DEPLOY2"
+      else
+
+        if [[ $TURN_OFF_STRATEGY == "true" ]]; then
+          echo -e "Ejecucion de CMD_DEPLOY_TO1"
+          eval "$CMD_DEPLOY_TO1"
+          if [[ "$CI_JOB_NAME" == *"rollback"* ]]; then
+            echo -e "Ejecucion de CMD_DEPLOY_TO2"
+            eval "$CMD_DEPLOY_TO2"
+          fi;
+        fi;
+
+        echo -e "Ejecucion de CMD_DEPLOY"
+        eval "$CMD_DEPLOY"
+      fi;
+  tags:
+    - $RUNNER_DOCKER
+

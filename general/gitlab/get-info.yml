@@ -1,0 +1,19 @@
+stages:
+  - build
+
+
+get-info-repos:
+  stage: build
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  tags:
+    - $RUNNER_DOCKER
+  script: |
+      curl -o get-info-repos.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fget%2Dinfo%2Drepos.sh/raw?ref=main"
+      bash get-info-repos.sh  
+  interruptible: true
+  retry: 2
+  allow_failure: false
+  artifacts:
+      paths:  
+        - pipelines_info.csv
+

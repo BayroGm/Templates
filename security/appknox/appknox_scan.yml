@@ -1,0 +1,51 @@
+appknox-scan: 
+  image: 
+    name: quay.ocp.banorte.com/golden/nodejs-18
+  tags:
+      - $RUNNER_DOCKER 
+  stage: deploy
+  script: 
+    - APK_FILE=$(find "$DIR_APK" -type f -name "*.apk" | head -n 1)
+    - echo "APK name    $APK_FILE"
+    - cp $APK_FILE app_to_scan.apk
+    - ls -l
+
+    - npm install -g csvtojson jq 
+    - |
+      curl -o appknox-Linux-x86_64 -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/2571/repository/files/appknox-Linux-x86_64/raw?ref=main"
+    # Hacer el archivo ejecutable y renombrarlo
+    - chmod +x appknox-Linux-x86_64 && mv appknox-Linux-x86_64 appknox
+    # Listar archivos en el directorio
+    - ls
+
+    # Acceder a APPKNOX y obtener ID_CHECK
+    - |
+      if ./appknox projects --access-token $APPKNOX_ACCESS_TOKEN; then
+          RESPONSE_CICHECK=$(./appknox cicheck $(./appknox upload app_to_scan.apk --access-token $APPKNOX_ACCESS_TOKEN ) || echo "Error al acceder a Cicheck")
+          ID_CHECK=$(echo "$RESPONSE_CICHECK" | grep -oP 'ID \K\d+')
+          echo "Este es el idcheck $ID_CHECK"
+          
+          # Acceder al reporte
+          ID_REPORT=$(./appknox reports create $ID_CHECK);
+          echo "ID Report $ID_REPORT";
+          ./appknox reports download summary-csv $ID_REPORT --output report.csv || echo "Error al acceder al reporte"
+          # cat report.csv;
+
+          # Leer el archivo CSV y convertirlo a JSON utilizando awk y jq
+          csvtojson report.csv > report.json
+      else
+          echo "Error al acceder a APPKNOX"
+      fi
+    - ls -a 
+  needs:
+    - job: build-apk
+      artifacts: true
+      optional: true
+  artifacts:
+    paths:
+      - report.csv
+      - report.json
+    when: on_success
+    expire_in: 180 days
+  rules:
+    - if: ( $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "push" ) 

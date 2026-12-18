@@ -1,0 +1,40 @@
+stages:
+  - build
+  - deploy
+
+include:
+  # General process
+  - local: /general/gitlab/prepare.yml
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_FORCE != null
+
+pipeline-generico:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  needs:
+    - job: prepare
+      optional: false
+      artifacts: true
+  tags:
+    - $RUNNER_DOCKER
+  script: |
+      json='{
+      "titulo": "Creación de proyecto '"$CI_PROJECT_NAME"'",
+      "canal": "newproject",
+      "notificacion": "teams",
+      "application": "'"$CI_PROJECT_NAMESPACE"'",
+      "project_name": "'"$CI_PROJECT_NAME"'",
+      "project_id": '"$CI_PROJECT_ID"',
+      "branch": "'"$CI_COMMIT_REF_NAME"'",
+      "build_created_at": "'"$CI_JOB_STARTED_AT"'",
+      "repository_url": "'"$CI_PROJECT_URL"'"
+      }'
+      echo "$json" > request.json
+      cat request.json
+      curl --request POST --data "@request.json" -H "Content-Type:application/json" "$URL_POWERAPP" -k 
+
+      echo "Favor de contactar a su ingeniero DevSecOps para la asignación adecuada de un pipeline FUNCIONAL"
+      exit 1

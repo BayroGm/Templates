@@ -1,0 +1,204 @@
+stages:
+  - build
+  - test
+  - deploy
+
+variables:
+  OC_RUNTIME: flutter
+  
+include:
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/auditoria.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+
+  # General Quay
+  # Credenciales de quay
+  - local: /general/quay/credentials.yml
+  # - local: /general/podman/push-image-anchor.yml
+  # - local: /general/podman/build-image.yml
+
+  # Testing
+  # - local: /qa/master.yml
+
+  # Coverage de unit-test
+  - local: /general/gitlab/coverage.yml
+    rules:
+      - if: $CI_COVERAGE == "true"
+
+  # Security
+  # - local: '/security/appscan/dast_remote.yml'  
+  # - local: '/security/appscan/dast.yml' 
+  # - local: '/security/clair/clair.yml'
+  - local: '/security/checkmarx/checkmarx.yml'  #SAST
+  - local: '/security/secrets/detect-secrets.yml' # DETECCION- DE SECRETOS
+  
+  - local: '/security/integridad-hash.yml'  
+  - local: '/security/check-vulnerabilities.yml'
+  # - local: '/security/check-vulnerabilities-dast.yml'
+
+  # - local: /application/anchors/flutter/flutter-package.yml
+  # - local: /application/anchors/flutter/flutter-test.yml
+  - local: /application/anchors/flutter/flutter-deploy.yml
+
+# build:
+#   extends: .build-mvn-quarkus
+#   needs:
+#     - job: prepare
+#       optional: true
+#   stage: build
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+#     - !reference [.rules-default, branch-default]
+
+# unit-test:
+#   stage: build
+#   extends: .unit-test-mvn-quarkus
+#   needs:
+#     - job: prepare
+#       optional: false
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+#     - !reference [.rules-default, branch-default]
+
+
+deploy-artifacts:
+  extends: .deploy-flutter
+  rules:
+    - if: $CI_COMMIT_BRANCH == "dev" && $DEPLOY_NEXUS == "true"
+
+.CoverageAnchor:
+  stage: test
+  image: registry.gitlab.com/haynes/jacoco2cobertura:1.0.7
+  before_script: 
+    - mkdir coverage
+    - cat target/jacoco-report/jacoco.xml
+    - python /opt/cover2cover.py target/jacoco-report/jacoco.xml $CI_PROJECT_DIR > coverage/cobertura-coverage.xml
+
+# coverage:
+#   stage: test
+#   coverage: '/LOC\s+\(\d+\.\d+%\)\s+covered/'
+#   image: registry.gitlab.com/haynes/jacoco2cobertura:1.0.7
+#   tags:
+#     - $RUNNER_DOCKER
+#   script:
+#     - mkdir coverage
+#     - cat target/jacoco-report/jacoco.xml
+#     #- echo "Coverage report generated for JaCoCo to /builds/rsaldivar/coverage-report/coverage. 1 / 1 LOC (100.0%) covered."
+#     - python /opt/cover2cover.py target/jacoco-report/jacoco.xml $CI_PROJECT_DIR > coverage/cobertura-coverage.xml
+#     - cat coverage/cobertura-coverage.xml
+#     # Primer metodo
+#     #- linea=$(grep 'line-rate' coverage/cobertura-coverage.xml)
+#     #- valor=$(echo $linea | grep -o 'line-rate="[^"]*"')
+#     # Usando expresiones regulares
+#     - valor=$(grep -o '<coverage[^>]*line-rate="[^"]*"[^>]*>' coverage/cobertura-coverage.xml | grep -o 'line-rate="[^"]*"')
+#     - valor=$(echo $valor | cut -d'"' -f2)
+#     - cov=$(awk "BEGIN {print $valor * 100}")
+#     - echo "Coverage report generated for JaCoCo to /builds/rsaldivar/coverage-report/coverage. 1 / 1 LOC ($cov%) covered."
+#   needs: ["unit-test"]
+#   allow_failure: true
+#   artifacts:
+#     paths:
+#       - "*/*.xml"
+#     reports:
+#       coverage_report:
+#         coverage_format: cobertura
+#         path: coverage/cobertura-coverage.xml
+
+# coverage-check:
+#   stage: test  
+#   image: 
+#       name: quay.ocp.banorte.com/base/jq-git-oc:latest
+#   tags:
+#     - $RUNNER_DOCKER
+#   needs: ["coverage"]
+#   script: |
+#     env 
+#     #- curl -s $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID} | jq '.'
+#     echo $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID}
+#     #curl --header "PRIVATE-TOKEN: $ACCESS_TOKEN" --insecure $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID}
+#     latest=`curl --header "PRIVATE-TOKEN: $ACCESS_TOKEN" --insecure $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID} | jq '.coverage'`
+#     echo $latest
+
+#     #API_END_POINT="$CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID}"
+#     #echo $API_END_POINT
+#     #curl -sS --request PATCH --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "${API_END_POINT}" -k 
+    
+#     #- latest=`curl -s $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID} | jq '.coverage'`
+
+#     #- latest=$(curl -s $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID} | jq -r '.coverage')
+#     #latest=$(curl -s $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID} | jq -r '.["coverage"]')
+
+
+#     latest="${latest%\"}"
+#     latest="${latest#\"}"
+#     latest="${latest/.*}"
+#     echo "pipline " ${CI_PIPELINE_ID} " coverage value = " $latest
+#     main=90
+
+#     if [ "$latest" -ge "$main" ]; then
+#       echo "Pipeline $CI_PIPELINE_ID coverage value is greater than or equal to main ($main)."
+#       exit 0  
+#     else
+#       echo "Pipeline $CI_PIPELINE_ID coverage value is less than main ($main)."
+#       exit 1  
+#     fi
+
+#     # # get coverage for u
+#     # - tmp=`curl -s $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines\?ref\=main\&status\=success | jq '.[0] | .id'`
+
+#     # # pass that into the curl below
+#     # - main=`curl -s $CI_API_V4_URL/projects/${CI_PROJECT_ID}/pipelines/${tmp} | jq '.coverage'`
+#     # - echo "main coverage = " $main
+#     # - main="${main%\"}"
+#     # - main="${main#\"}"
+#     # - main="${main/.*}"
+#     # - echo "main coverage value =" $main
+
+#     # # if latest >= main exit 0
+#     # if [ "$latest" -ge "$main" ]
+#     # then
+#     #   echo "Latest pipeline coverage >= main"
+#     #   exit 0
+#     # # else exit 1
+#     # else
+#     #   echo "Latest pipeline coverage < main"
+#     #   exit 1
+#     # fi
+#   allow_failure: true
+
+# sonarqube-check:
+#   stage: test  
+#   image:
+#     name: sonarsource/sonar-scanner-cli:latest
+#     entrypoint: [""]
+#   tags:
+#     - $RUNNER_DOCKER
+#   variables:
+#     SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"  # Defines the location of the analysis task cache
+#     GIT_DEPTH: "0"  # Tells git to fetch all the branches of the project, required by the analysis task
+#   cache:
+#     key: "${CI_JOB_NAME}"
+#     paths:
+#       - .sonar/cache
+#   script:
+#     - sonar-scanner -Dsonar.qualitygate.wait=true
+#   allow_failure: true
+
+# pages:
+#   stage: test
+#   image: 
+#       name: quay.ocp.banorte.com/base/jq-git-oc:latest
+#   tags:
+#     - $RUNNER_DOCKER
+#   dependencies:
+#     - unit-test
+#   script:
+#     - mv target/jacoco-report/ public/
+#   artifacts:
+#     paths:
+#       - public
+#     expire_in: 180 days

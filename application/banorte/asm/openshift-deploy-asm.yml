@@ -1,0 +1,401 @@
+image: quay.ocp.banorte.com/base/cicd/asm/serverjre:8-ol7-mvn
+
+include:
+    - local: '/general/gitlab/downstream-upstream.yml'
+    - local: /general/gitlab/default-rules.yml
+    - local: /general/gitlab/rules-temporal.yml
+
+    - local: '/security/clair/clair-anchor.yml' 
+    - local: '/security/checkmarx/checkmarx-anchor.yml'  
+    - local: '/security/secrets/detect-secrets.yml' # DETECCION- DE SECRETOS
+    - local: '/security/appscan/dast_remote.yml'
+
+variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+# cache:
+#     paths:
+#         - .m2/repository
+#     key: "$CI_COMMIT_REF_NAME"
+
+stages:
+    - build
+    - test
+    - deploy
+    - openshift
+
+build:
+    stage: build
+    tags:
+        - $RUNNER_DOCKER
+    before_script:
+        - echo "Build stage, openshift-deploy-mc"
+        - echo "CI_COMMIT_BRANCH $CI_COMMIT_BRANCH"
+        - if [ "$CI_COMMIT_BRANCH" = "main" ]; then export ENVIRONMENT=main; elif  [[ "$CI_COMMIT_BRANCH" = "qa" ||  "$CI_COMMIT_BRANCH" = "QA" ]]; then export ENVIRONMENT=QA; else export ENVIRONMENT=dev; fi
+        #Esto no es cambiado por el script
+        - NEXUS_REPO_MVN_ENVIRONMENT="$NEXUS_SERVER/repository/asm-mvn-$ENVIRONMENT"
+        - echo "NEXUS_REPO_MVN_ENVIRONMENT      $NEXUS_REPO_MVN_ENVIRONMENT"
+        - echo "ENVIRONMENT   $ENVIRONMENT"
+        - echo "$MAVEN_SETTINGS_XML"
+        - echo "$MAVEN_SETTINGS_XML" > $CI_PROJECT_DIR/settings.xml
+        - echo "REPOID = $Nexus_REPO_ID"
+    script:
+        - echo "ENVIRONMENT   $ENVIRONMENT"
+        - sh $UPDATE_POM
+        - echo "Se imprime pom.xml"
+        - cat pom.xml
+        - echo "Se imprime settings.xml"
+        - cat settings.xml
+        - echo " se imprime $CI_PROJECT_DIR/settings.xml antes de la sustitución"
+        - cat $CI_PROJECT_DIR/settings.xml
+        - echo "Nexus_REPO_MVN_       $Nexus_REPO_MVN_"
+        - echo "NEXUS_REPO_MVN_ENVIRONMENT       $NEXUS_REPO_MVN_ENVIRONMENT"
+        - sed -i "s|$Nexus_REPO_MVN_|$NEXUS_REPO_MVN_ENVIRONMENT|g" $CI_PROJECT_DIR/settings.xml
+        - cat $CI_PROJECT_DIR/settings.xml
+        - mvn clean 
+        - mvn -v
+        - mvn -s $CI_PROJECT_DIR/settings.xml install -Dmaven.test.skip=true
+        - ls -lstra
+    artifacts:
+        paths:
+            - $CI_PROJECT_DIR/target/
+            - $CI_PROJECT_DIR/*/target/
+            - $CI_PROJECT_DIR/*/pom.xml
+            - $CI_PROJECT_DIR/pom.xml
+            - $CI_PROJECT_DIR/settings.xml
+        expire_in: 180 days
+
+unit-test:
+    stage: build
+    tags:
+        - $RUNNER_DOCKER
+    script:
+        - echo "Test stage"
+        - mvn -s $CI_PROJECT_DIR/settings.xml test
+    artifacts:
+        when: always
+        reports:
+            junit:
+                - $CI_PROJECT_DIR/*/target/surefire-reports/TEST-*.xml
+        expire_in: never
+    needs: 
+        - job: build
+    allow_failure: true
+
+deploy:
+    stage: deploy
+    tags:
+        - $RUNNER_DOCKER
+    only:
+        - main
+        - QA
+        - qa
+        - dev
+    script:
+        - echo "Deploy"
+        - echo "Nexus_REPO_MVN $Nexus_REPO_MVN"
+        - echo "Nexus_REPO_MVN_ $Nexus_REPO_MVN_"
+        - mvn -s $CI_PROJECT_DIR/settings.xml deploy -Dmaven.test.skip=true
+    needs: 
+        -   job: build
+            optional: true
+            artifacts: true
+    artifacts:
+        when: always
+        expire_in: never
+        paths:
+        - target/
+
+deploy artifact:
+    stage: deploy
+    tags:
+        - $RUNNER_DOCKER
+    only:
+        - main
+        - QA
+        - qa
+        - dev
+    script:
+        - ARTIFACT="";
+        - HAVE_EAR_GAR=$(find . -name '*.ear' -or -name '*.gar');
+        - if [ -z ${HAVE_EAR_GAR} ]; then  
+        - ARTIFACT=$(find $PWD -path "*target*" -name '*.jar' | tac | tail -n 1);
+        - else 
+        - ARTIFACT=$(find $CI_PROJECT_DIR -type f -regex ".*\.\(ear\|gar\)" | tac | grep -E "target\/(\w*\-*[0_9]*\.*)*\.(ear|gar)" | tail -n 1 );
+        - fi;
+        
+        - echo "Upload $ARTIFACT";
+        - if [[ $CI_COMMIT_REF_NAME == "qa" ]]; then  
+        - CI_COMMIT_REF_NAME="QA"
+        - fi;
+        - echo $Nexus_REPO_RAW$CI_COMMIT_REF_NAME/wlsdeploy/applications/
+        - curl --fail -u $Nexus_REPO_USER:$Nexus_REPO_PASS --upload-file $ARTIFACT $Nexus_REPO_RAW$CI_COMMIT_REF_NAME/wlsdeploy/applications/
+    needs: 
+        -   job: build
+            optional: false
+            artifacts: true
+    artifacts:
+        when: always
+        paths:
+        - target/
+
+deploy-openshift:
+    stage: openshift
+    variables:
+        IMAGE_TAG: $CI_COMMIT_SHORT_SHA-$CI_PROJECT_NAME
+    when: manual
+    only:
+        - main
+        - QA
+        - qa
+        - dev
+    trigger:
+        project: desarrollo-y-servicios/desarrollo-multicanalidad/asm/ap0556-asm/asm-acic
+        branch: $CI_COMMIT_REF_NAME
+        strategy: depend
+    needs: 
+        - job: deploy artifact
+
+dast-appscan:
+    extends: .AppscanRemote
+    stage: .post
+    after_script: |
+        CHILD_PIPELINE_ID=$(cat "responseTriggerPipeline.json" | jq -r '.id')
+        CHILD_PROJECT_ID=$(cat "responseTriggerPipeline.json" | jq -r '.project_id')
+        echo "CHILD_PIPELINE_ID : $CHILD_PIPELINE_ID"
+        echo "CHILD_PROJECT_ID : $CHILD_PROJECT_ID"
+        echo "CHILD_PIPELINE_ID="$CHILD_PIPELINE_ID >> build.env
+        echo "CHILD_PROJECT_ID="$CHILD_PROJECT_ID >> build.env
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" '
+        - if: '$CI_FORCE == "true" '
+    artifacts:
+        reports:
+            dotenv: build.env
+
+
+monitoreo-dast:
+    stage: .post
+    image: quay.ocp.banorte.com/base/jq-git-oc:latest
+    script: |
+        
+        if [[ -z ${DAST_DISABLE} ]]; then 
+            echo "si se aplico escaneo DAST";  
+        else 
+            echo "no se aplico escaneo DAST"; 
+            exit 0;
+        fi;
+        
+        url_downstream_pipeline="$CI_API_V4_URL/projects/${CHILD_PROJECT_ID}/pipelines/${CHILD_PIPELINE_ID}"
+        echo "$url_downstream_pipeline"
+
+        status="created"
+
+        while [[ "$status" != "success" && "$status" != "failed" && "$status" != "canceled" ]]
+        do
+        curl -o dataPipeline.json --header "PRIVATE-TOKEN: $ACCESS_TOKEN" ${url_downstream_pipeline} -k
+        status=$(cat "dataPipeline.json" | jq -r '.status')
+        echo "status : $status"
+        sleep 60
+        done
+
+        if [[ $status == "success" ]]; then
+            echo "Escaneo DAST finalizado"
+            echo "✅reporte listo para descarga"
+        else
+            echo -e "❌ Error en el pipeline de escaneo DAST "
+            echo "El reporte no se genero correctamente"
+            exit 1
+        fi
+    needs:
+        -   job: dast-appscan
+            artifacts: true
+            optional: true
+    tags: 
+        - $RUNNER_DOCKER
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" '
+        - if: '$CI_FORCE == "true" '
+
+
+get-dast-report:
+    stage: .post
+    image: quay.ocp.banorte.com/base/toolbox
+    script: |
+
+        if [[ -z ${DAST_DISABLE} ]]; then 
+            echo "si se aplico escaneo DAST";  
+        else 
+            echo "no se aplico escaneo DAST"; 
+            mkdir -p repo_destino/reports;
+            touch repo_destino/reports/gl-dast-report.json;
+            exit 0;
+        fi;
+
+        git config --global http.sslVerify false
+        # git clone https://access-token:$ACCESS_TOKEN@lnxocpgit1.dev.ocp.banorte.com:5443/desarrollo-y-servicios/desarrollo-multicanalidad/asm/ap0556-asm/dast-report.git repo_destino
+        git clone https://access-token:$ACCESS_TOKEN@$DAST_REPORT_REPOSITORY repo_destino
+        cd repo_destino/reports
+        git ls-files
+        # cat "gl-dast-report-$CI_PROJECT_NAME.json" > "gl-dast-report.json"
+        cp "gl-dast-report-$CI_PROJECT_NAME.json" gl-dast-report.json
+        echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kgl-dast-report "
+        cat gl-dast-report.json
+        echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K" 
+    needs:
+        -   job: monitoreo-dast
+            artifacts: true
+            optional: true
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" '
+        - if: '$CI_FORCE == "true" '
+    tags:
+        - $RUNNER_DOCKER
+    artifacts:
+      when: always
+      reports:
+        dast: "repo_destino/reports/gl-dast-report.json"
+        #dast: .\scan_report\gl-dast-report.json
+      paths:   
+          - repo_destino/reports/gl-dast-report.json
+          #- gl-dast-report.json
+
+sast-checkmarx:
+    extends: .sast-checkmarx-scan
+    stage: test
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+        - if: '$CI_FORCE == "true" '
+
+sca-checkmarx:
+    extends: .sca-checkmarx-scan
+    stage: test
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+        - if: '$CI_FORCE == "true" '
+
+container-scanning:
+    extends: .Clair
+    stage: test
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+        - if: '$CI_FORCE == "true" '
+
+yelp-secret-detection:
+    extends: .yelp-secret-detection
+    stage: test
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+        - if: '$CI_FORCE == "true" '
+
+
+
+
+
+
+check-vulnerabilities:
+  stage: test
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables:
+    CHECK_DAST: false
+  needs:
+    - job: sast-checkmarx
+      artifacts: true
+      optional: true
+    - job: sca-checkmarx
+      artifacts: true
+      optional: true
+    - job: apifuzzer_fuzz
+      artifacts: true
+      optional: true
+    - job: kics-iac-sast
+      artifacts: true
+      optional: true
+    - job: yelp-secret-detection
+      artifacts: true
+      optional: true
+    - job: container-scanning
+      artifacts: true
+      optional: true
+    - job: container-scanning-tenable
+      artifacts: true
+      optional: true
+    - job: tenable-report
+      artifacts: true
+      optional: true
+    - job: no-scanning
+      artifacts: true
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+  tags:
+    - $RUNNER_DOCKER
+  script: |
+      if [[ "$PRUEBA_DISMISS" == "true" ]]; then
+        curl -o replicate-dismiss-cs.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Freplicate%2Ddismiss%2Dcs.sh/raw?ref=main"
+        bash replicate-dismiss-cs.sh 
+      fi
+      curl -o check-vulnerabilities.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fcheck%2Dvulnerabilities.sh/raw?ref=main"
+      bash check-vulnerabilities.sh  
+  interruptible: true
+  retry: 2
+  allow_failure: false
+  artifacts:
+      paths:  
+        - dismissed.json
+        - dismissed_cs.json
+        - $CI_PROJECT_DIR/*json
+      reports:
+        dotenv: build.env
+
+
+
+
+
+
+check-vulnerabilities-dast:
+  stage: .post
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables:
+    CHECK_DAST: true
+  needs:
+    - job: dast-appscan
+      artifacts: true
+      optional: true
+    - job: get-dast-report
+      artifacts: true
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+  tags:
+    - $RUNNER_DOCKER
+  script: |
+      curl -o check-vulnerabilities.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fcheck%2Dvulnerabilities.sh/raw?ref=main"
+      bash check-vulnerabilities.sh
+  interruptible: true
+  retry: 2
+  allow_failure: false
+  artifacts:
+      paths:  
+        - dismissed.json
+        - $CI_PROJECT_DIR/*json
+      reports:
+        dotenv: build.env

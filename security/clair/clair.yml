@@ -1,0 +1,76 @@
+include:    
+  - local: '/security/clair/clair-anchor.yml' 
+
+container-scanning-clair:
+  stage: test
+  variables:
+    TAG: latest
+    GIT_STRATEGY: none 
+  extends: .Clair
+  needs:
+    - job: prepare
+      optional: true
+      artifacts: true
+    - job : build-image
+      optional: true
+      artifacts: true
+    - job : ace-build-image
+      optional: true
+      artifacts: true
+    - job : push-cuarentena
+      optional: true
+      artifacts: true      
+  interruptible: true
+  rules:
+    - if: $OC_DEPLOY_NAME == "weblogic-operator" 
+    # - !reference [.rules-development, rules-mr]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-standard, rules]
+    # - !reference [.rules-development, rules-manual]
+  allow_failure: false
+
+
+
+
+# tenable-cloud-security-container-image-scan:
+#   stage: test
+#   image: 
+#     name: tenable/cloud-security-scanner:latest
+#     entrypoint: [""]
+#   variables:
+#     TENABLE_API_TOKEN: $TENABLE_API_TOKEN
+#     TENABLE_API_URL: https://us.app.ermetic.com
+#     TENABLE_CODE_COMMIT_HASH: $CI_COMMIT_SHA
+#     TENABLE_CODE_COMMIT_USER: $CI_COMMIT_AUTHOR
+#     TENABLE_CODE_REPOSITORY_URL: $CI_REPOSITORY_URL
+#     TENABLE_PIPELINE_RUN_ID: $CI_PIPELINE_ID
+#     TENABLE_PIPELINE_RUN_TRIGGER: $CI_PIPELINE_SOURCE
+#     TENABLE_PIPELINE_RUN_URL: $CI_PIPELINE_URL
+#   rules:
+#     - if: $CI_COMMIT_BRANCH
+#       variables:
+#         TENABLE_CODE_BRANCH: $CI_COMMIT_BRANCH
+#     - if: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME
+#       variables:
+#         TENABLE_CODE_BRANCH: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME
+#     - if: $CI_COMMIT_TAG
+#       variables:
+#         TENABLE_CODE_BRANCH: $CI_COMMIT_TAG
+#     - if: $TENABLE_API_TOKEN != null 
+#   script:
+#     - echo $CI_REGISTRY_IMAG_QUAY
+#     - tenable container-image scan
+#           --name $CI_REGISTRY_IMAG_QUAY
+#           --no-color
+#   needs:
+#     - job: prepare
+#       optional: true
+#       artifacts: true
+#     - job : build-image
+#       optional: true
+#       artifacts: true
+#   tags:
+#     - $RUNNER_DOCKER
+#   allow_failure: true

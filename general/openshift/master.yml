@@ -1,0 +1,9 @@
+include:
+  #Esto lo usa cada ambiente
+  - local: '/general/openshift/login.yml'
+  - local: '/general/openshift/oc-anchors.yml'
+variables:
+  # Image QA -  Latest after o Staging  (Tagged...)
+  CONTAINER_LATEST_IMAGE: $CI_PROJECT_NAMESPACE:latest ## 1.0.+1 o 1.0.0   
+  # Image Prd - Release (with Tag and to release )
+  CONTAINER_RELEASE_IMAGE: $CI_PROJECT_NAMESPACE:latest      

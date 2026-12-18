@@ -1,0 +1,42 @@
+include:
+  - local: 'templates/context-setup.yml'
+
+prepare-config-context:
+  extends: .prepare-config-context
+  tags:
+    - $RUNNER_DEPLOY
+
+.store-procedure:
+  stage: store-procedure
+  image:
+    name: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+    pull_policy: always
+  needs: ["prepare-config-context"]
+  tags:
+    - $RUNNER_DEPLOY
+  variables:
+    GIT_STRATEGY: clone
+
+  script:
+    - |
+      echo "Desplegando Store Procedure limpio a BigQuery: $SOURCE_FILE"
+      
+      # 1. Leemos el archivo original en memoria usando una variable de Bash.
+      # Al asignarla, Bash ignora de forma natural los bytes nulos y el BOM.
+      SQL_CONTENT=$(cat "$SOURCE_FILE")
+      
+      # 2. Reemplazamos el dataset ds_b_camp_exp_pro por ds_b_camp_plt
+      # de forma interna en la variable de memoria
+      SQL_CONTENT_CLEAN=$(echo "$SQL_CONTENT" | sed "s/ds_b_camp_exp_pro/$DATASET/g")
+
+      echo "$SQL_CONTENT_CLEAN"
+      
+      # 3. Ejecutamos enviando el contenido por la entrada estándar de bq query.
+      # Usamos el parámetro correcto --dataset_id para forzar el dataset de plataforma
+      echo "$SQL_CONTENT_CLEAN" | bq query \
+        --use_legacy_sql=false \
+        --project_id=bnt-lakehouse-anltcamp-pro \
+        --dataset_id="$DATASET"
+
+  rules:
+    - !reference [.rules-standard, rules]

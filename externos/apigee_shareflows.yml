@@ -1,0 +1,435 @@
+include:
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/rules-temporal.yml
+  - local: /general/gitlab/default-rules.yml
+  # Security
+  - local: '/security/checkmarx/checkmarx.yml'  #SAST
+  - local: '/security/secrets/detect-secrets.yml' # DETECCION- DE SECRETOS
+  
+  - local: '/security/check-vulnerabilities.yml'
+  - local: '/security/check-vulnerabilities-dast.yml'
+
+stages:
+  - build
+  - test
+  - deploy
+
+
+
+default:
+  image: quay.ocp.banorte.com/base/apigee/cschockaert/docker-npm-maven:latest
+
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+variables:
+  APIGEE_ORG_PROD: "bnte-apigee-prod"
+  APIGEE_ORG_DEV: "bnte-apigee-non-prod"
+  TEST_HOST: $HOST_DESARROLLO
+  # API_JSON : $SERVICE_ACCOUNT_PROD
+  API_VERSION: "googleapi"
+  STAGES_RUN: "all"
+  DIR_TEST_INTEGRATION: "./test/integration/features/"
+
+
+before_script: 
+  - |
+      # Main branch for Apigee test environment
+      if [ $CI_COMMIT_BRANCH == "sandbox" ]; then
+            APIGEE_DEPLOYMENT_SUFFIX=""
+        # Prod branch for Apigee prod environment
+        else
+          if [ $CI_COMMIT_BRANCH == "produccion" ]; then
+            APIGEE_DEPLOYMENT_SUFFIX=""
+          # All other branches are deployed as separate proxies with suffix in the test environment
+          else
+            APIGEE_DEPLOYMENT_SUFFIX=${CI_COMMIT_BRANCH// /-}
+          fi
+        fi
+
+
+## Install Dependencies
+install_dependencies:
+  # image: quay.ocp.banorte.com/golden/nodejs-20:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    # - ls -l
+    # - echo $GIT_BRANCH
+    # - echo "DEPLOY INICIO"
+    # - echo $API_JSON
+    - npm install --no-fund
+    # - ls -l
+  artifacts:
+    paths:
+      - node_modules/
+    when: on_success
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+  
+
+
+
+## Validate specification file: OAS-validation (2)
+# OAS_validation:
+#   stage: build
+#   image:
+#     name: quay.ocp.banorte.com/base/apigee/stoplight/spectral:latest
+#     entrypoint: [""]
+#   script:
+#     - spectral lint -r ./test/spectral/.spectral.yaml -f html -o spectral-report.html ./specs/OAS_validation.yaml  || true  # catch all errors for demo purpose 
+#   artifacts:
+#     paths:
+#     - ./spectral-report.html
+#   needs:
+#     - job: install_dependencies
+#       artifacts: true
+#       optional: true
+#   tags:
+#     - $RUNNER_DOCKER
+#   rules:
+#     - if: $STAGES_RUN == "all" 
+
+
+
+## Static Code Analysis Apigeelint: (Proxy, JS)
+apigeelint:
+  stage: test
+  allow_failure: true
+  variables:
+    GIT_STRATEGY: clone
+  image: quay.ocp.banorte.com/golden/nodejs-20:latest
+  script:
+    # - ./node_modules/apigeelint/cli.js -s ./apiproxy -f html.js -e PO013 > ./apigeelint-out.html
+    - ./node_modules/apigeelint/cli.js -s ./apiproxy -f html.js -e PO013 -w ./apigeelint-out.html
+    # -  cat ./apigeelint-out.html
+  artifacts:
+    paths:
+    - ./apigeelint-out.html
+  needs:
+    - job: OAS_validation
+      artifacts: true
+      optional: true
+    - job: install_dependencies
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+
+
+
+## Deploy Config X/Hybrid Prod: kvm, target servers, etc. (4)
+mvn_deploy_config_prod:
+  stage: deploy  
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    ## Append service account dev to a json file
+    - > 
+      echo "empezando"
+      if [[ "$CI_COMMIT_BRANCH" == "dev" || "$CI_COMMIT_BRANCH" == "qa" ]]; then
+        curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_SA_DEV" -k | jq -r '.Content' > service_account.json
+        # echo $SERVICE_ACCOUNT_DEV_NUEVA > service_account.json
+        echo "Se implementa SERVICE_ACCOUNT_DEV_NUEVA "
+      else
+        echo $SERVICE_ACCOUNT_PROD > service_account.json
+        echo "Se implementa SERVICE_ACCOUNT_PROD "
+      fi
+    - sed -i "s/target_apigee_env/$APIGEE_ENV/g" ./EdgeConfig/edge.json
+    - >
+      if [ "$CI_COMMIT_BRANCH" == "sandbox" ]; then
+        mvn install -P googleapi -Dorg=$APIGEE_ORG_PROD -Denv=$APIGEE_ENV_SANDBOX -Dsa=service_account.json -Dapigee.config.file=./EdgeConfig/edge.json -Dapigee.config.options=update
+      else
+        mvn install -P googleapi -Dorg=$APIGEE_ORG_PROD -Denv=$APIGEE_ENV_PROD -Dsa=service_account.json -Dapigee.config.file=./EdgeConfig/edge.json -Dapigee.config.options=update
+      fi
+  rules:
+    - if: ($CI_COMMIT_BRANCH == "sandbox" || $CI_COMMIT_BRANCH == "produccion") && ( $STAGES_RUN == "all" )
+  needs:
+    - job: apigeelint
+      artifacts: true
+      optional: true
+    - job: OAS_validation
+      artifacts: true
+      optional: true
+    - job: install_dependencies
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+## Deploy Config X/Hybrid Dev: kvm, target servers, etc. (4)
+mvn_deploy_config_dev:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - unset token || true
+    - echo "$SERVICE_ACCOUNT_DEV" > service_account.json
+    - cat service_account.json
+    ## Append service account dev to a json file
+    - echo "$CYBERARK_SA_DEV"
+    - respond = $(curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_SA_DEV" -k | jq -r '.Content' > service_account.json)
+    - echo "$respond"
+    # - echo $SERVICE_ACCOUNT_DEV_NUEVA > service_account.json
+    - sed -i "s/target_apigee_env/$APIGEE_ENV/g" ./EdgeConfig/edge.json
+    - >
+      if [ "$CI_COMMIT_BRANCH" == "dev" ]; then
+        echo "on dev branch"
+        cat service_account.json
+        mvn install -P googleapi -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_DESARROLLO -Dsa=service_account.json -Dapigee.config.file=./EdgeConfig/edge.json -Dapigee.config.options=update
+      elif [ "$CI_COMMIT_BRANCH" == "qa" ]; then
+        echo "on qa branch"
+        mvn install -P googleapi -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_CALIDAD -Dsa=service_account.json -Dapigee.config.file=./EdgeConfig/edge.json -Dapigee.config.options=update
+      else
+        echo $APIGEE_ORG_DEV
+        mvn install -P googleapi -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_DESARROLLO -Dsa=service_account.json -Ddeployment.suffix="-$CI_COMMIT_BRANCH" -Dapigee.config.file=./EdgeConfig/edge.json -Dapigee.config.options=update
+      fi
+  rules:
+    - if: ($CI_COMMIT_BRANCH != "sandbox" && $CI_COMMIT_BRANCH != "produccion")  && ( $STAGES_RUN == "all" )
+  needs:
+    - job: apigeelint
+      artifacts: true
+      optional: true
+    - job: OAS_validation
+      artifacts: true
+      optional: true
+    - job: install_dependencies
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+
+
+## Deploy Proxy: mvn_package (5)
+mvn_package:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - if [ "$AUTHOR_EMAIL" == "" ]; then AUTHOR_EMAIL="$GITLAB_USER_EMAIL"; fi
+    - mvn process-resources -P$API_VERSION -Dcommit=$GIT_COMMIT -Dbranch=$GIT_BRANCH -Dauthor=$AUTHOR_EMAIL -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX
+  artifacts:
+    paths:
+      - target/
+    when: on_success
+  needs:
+    - job: mvn_deploy_config_dev
+      artifacts: true
+      optional: true
+    - job: mvn_deploy_config_prod
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+  rules:
+    - if: $STAGES_RUN == "all" 
+
+
+## Deploy Proxy Prod: mvn_config (6)
+mvn_config_prod:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - >
+      if [ "$CI_COMMIT_BRANCH" == "sandbox" ]; then
+        mvn apigee-enterprise:configure -P$API_VERSION -Dorg=$APIGEE_ORG_PROD -Denv=$APIGEE_ENV_SANDBOX -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX
+      else
+        mvn apigee-enterprise:configure -P$API_VERSION -Dorg=$APIGEE_ORG_PROD -Denv=$APIGEE_ENV_PROD -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX
+      fi
+  artifacts:
+    paths:
+      - target/
+    when: on_success
+  rules:
+    - if: ( $CI_COMMIT_BRANCH == "sandbox" || $CI_COMMIT_BRANCH == "produccion") && ($STAGES_RUN == "all" )
+  needs:
+    - job: mvn_package
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+## Deploy Proxy Dev: mvn_config (6)
+mvn_config_dev:
+  variables:
+    GIT_STRATEGY: clone
+  stage: deploy
+  script:
+    - >
+      if [ "$CI_COMMIT_BRANCH" == "dev" ]; then
+        echo "on dev branch"
+        mvn apigee-enterprise:configure -P$API_VERSION -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_DESARROLLO -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX
+      elif [ "$CI_COMMIT_BRANCH" == "qa" ]; then
+        echo "on qa branch"
+        mvn apigee-enterprise:configure -P$API_VERSION -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_CALIDAD -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX
+      else
+        echo $APIGEE_ORG_DEV
+        mvn apigee-enterprise:configure -P$API_VERSION -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_DESARROLLO -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX
+      fi
+  artifacts:
+    paths:
+      - target/
+    when: on_success
+  rules:
+    - if: ($CI_COMMIT_BRANCH != "sandbox" && $CI_COMMIT_BRANCH != "produccion") && ( $STAGES_RUN == "all" )
+  needs:
+    - job: mvn_package
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+## Deploy Proxy Prod (7)
+mvn_deploy_proxy_prod:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    ## Append service account dev to a json file
+    - echo "DEPLOY INICIO"
+    - >
+      if [[ "$CI_COMMIT_BRANCH" == "dev" || "$CI_COMMIT_BRANCH" == "qa" ]]; then
+        curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_SA_DEV" -k | jq -r '.Content' > service_account.json
+        # echo $SERVICE_ACCOUNT_DEV_NUEVA > service_account.json
+        echo "Se implementa SERVICE_ACCOUNT_DEV_NUEVA "
+      else
+        echo $SERVICE_ACCOUNT_PROD > service_account.json
+        echo "Se implementa SERVICE_ACCOUNT_PROD "
+      fi
+    - >
+      if [ "$CI_COMMIT_BRANCH" == "sandbox" ]; then
+        echo "Deploy Sandbox"
+        mvn apigee-enterprise:deploy -Pgoogleapi -Dorg=$APIGEE_ORG_PROD -Denv=$APIGEE_ENV_SANDBOX -Dsa=service_account.json -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX 
+      else
+        mvn apigee-enterprise:deploy -Pgoogleapi -Dorg=$APIGEE_ORG_PROD -Denv=$APIGEE_ENV_PROD -Dsa=service_account.json -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX 
+      fi
+  rules:
+    - if: ($CI_COMMIT_BRANCH == "sandbox" || $CI_COMMIT_BRANCH == "produccion" ) && ( $STAGES_RUN == "all" )
+  needs:
+    - job: mvn_config_dev
+      artifacts: true
+      optional: true
+    - job: mvn_config_prod
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+## Deploy Proxy Dev (7)
+mvn_deploy_proxy_dev:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    ## Append service account dev to a json file
+    - curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_SA_DEV" -k | jq -r '.Content' > service_account.json
+    # - echo $SERVICE_ACCOUNT_DEV_NUEVA > service_account.json
+    - >
+      if [ "$CI_COMMIT_BRANCH" == "dev" ]; then
+        echo "on dev branch"
+        mvn apigee-enterprise:deploy -Pgoogleapi -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_DESARROLLO -Dsa=service_account.json -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX 
+        export PROXY_NAME=$(mvn -P googleapi -Dexec.executable='echo' -Dexec.args='${project.artifactId}' --non-recursive exec:exec -q)
+      elif [ "$CI_COMMIT_BRANCH" == "qa" ]; then
+        echo "on qa branch"
+        mvn apigee-enterprise:deploy -Pgoogleapi -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_CALIDAD -Dsa=service_account.json -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX 
+        export PROXY_NAME=$(mvn -P googleapi -Dexec.executable='echo' -Dexec.args='${project.artifactId}' --non-recursive exec:exec -q)
+      else
+        echo $APIGEE_ORG_DEV
+        mvn apigee-enterprise:deploy -Pgoogleapi -Dorg=$APIGEE_ORG_DEV -Denv=$APIGEE_ENV_DESARROLLO -Dsa=service_account.json -Ddeployment.suffix=$APIGEE_DEPLOYMENT_SUFFIX 
+        export PROXY_NAME=$(mvn -P googleapi -Dexec.executable='echo' -Dexec.args='${project.artifactId}' --non-recursive exec:exec -q)-$CI_COMMIT_BRANCH
+      fi
+
+    - echo $PROXY_NAME >> proxy-name.txt
+    - cat proxy-name.txt
+  artifacts:
+    paths:
+      - proxy-name.txt
+    when: on_success
+  rules:
+    - if: ($CI_COMMIT_BRANCH != "sandbox" && $CI_COMMIT_BRANCH != "produccion" ) && ( $STAGES_RUN == "all" )
+  needs:
+    - job: mvn_config_dev
+      artifacts: true
+      optional: true
+    - job: mvn_config_prod
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER
+
+## Only dev and qa (9)
+deploy_last_version:
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  image: quay.ocp.banorte.com/base/apigee/google/cloud-sdk:latest
+  script:
+    ##Installing jq 
+    - apt update
+    - apt install jq -y
+    - jq --version
+    ## Append service account dev to a json file
+    - curl --request GET -H "Content-Type:application/json" "$CYBERARK_SA_DEV" -k | jq -r '.Content' > service_account.json
+    # - echo $SERVICE_ACCOUNT_DEV_NUEVA > service_account.json
+
+    ## Activate service account and set project
+    - gcloud auth activate-service-account --key-file=service_account.json
+    - gcloud config set project $GCP_PROJECT_DEV
+
+    ##echo proxy name
+    - cat ./proxy-name.txt
+    - export PROXY_NAME=$(cat ./proxy-name.txt)
+    - echo $PROXY_NAME
+
+    ## Get latest version
+    - export LATEST_REVISION=$(gcloud apigee apis describe $PROXY_NAME --format="json" --organization=$APIGEE_ORG_DEV | jq '.revision[] | tonumber' | jq -s | jq max)
+
+    ## Get previous version
+    ## Deploy previous stable version
+    - >
+      if [[ $LATEST_REVISION -gt 1 ]]; then
+        export PREVIOUS_REVISION=$(echo $LATEST_REVISION | jq '. -1')
+        echo "deploying $PREVIOUS_REVISION"
+        gcloud apigee apis deploy $PREVIOUS_REVISION --organization=$APIGEE_ORG_DEV --environment=$APIGEE_ENV_DESARROLLO --api=$PROXY_NAME --override --format=json
+      fi
+  # rules:
+  #   - if: $CI_COMMIT_BRANCH != "sandbox" && $CI_COMMIT_BRANCH != "produccion"
+  #     when: on_failure
+  #   - if: $CI_COMMIT_BRANCH != "qa" && $CI_COMMIT_TITLE =~ /\[feature\]/
+  #     when: on_failure
+  when: on_failure
+  needs:
+    - job: mvn_deploy_proxy_dev
+      artifacts: true
+      optional: true
+    - job: mvn_deploy_proxy_prod
+      artifacts: true
+      optional: true
+    - job: dast-appscan
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities-dast
+      artifacts: true
+      optional: true
+  tags:
+    - $RUNNER_DOCKER

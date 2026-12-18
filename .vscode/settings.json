@@ -1,0 +1,50 @@
+{
+    "yaml.schemas": {
+        "url": "https://gitlab.com/gitlab-org/gitlab/-/raw/master/app/assets/javascripts/editor/schema/ci.json"
+        
+    },
+    "yaml.customTags": [
+        "!reference sequence"
+    ],
+    "cx.server": {
+        "url": "https://fortifysen1.edificios.gfbanorte/",
+        "alias": "banorte",
+        "username": "",
+        "password": "",
+        "project_id": 0,
+        "team_id": 0,
+        "project_name": ""
+    },
+    "cx.fileExtensions": "!**/*.DS_Store, !**/*.ipr, !**/*.iws, !**/*.bak, !**/*.tmp, !**/*.aac, !**/*.aif, !**/*.iff, !**/*.m3u, !**/*.mid, !**/*.mp3, !**/*.mpa, !**/*.ra, !**/*.wav, !**/*.wma, !**/*.3g2, !**/*.3gp, !**/*.asf, !**/*.asx, !**/*.avi, !**/*.flv, !**/*.mov, !**/*.mp4, !**/*.mpg, !**/*.rm, !**/*.swf, !**/*.vob, !**/*.wmv, !**/*.bmp, !**/*.gif, !**/*.jpg, !**/*.png, !**/*.psd, !**/*.tif, !**/*.swf, !**/*.jar, !**/*.zip, !**/*.rar, !**/*.exe, !**/*.dll, !**/*.pdb, !**/*.7z, !**/*.gz, !**/*.tar.gz, !**/*.tar, !**/*.gz, !**/*.ahtm, !**/*.ahtml, !**/*.fhtml, !**/*.hdm, !**/*.hdml, !**/*.hsql, !**/*.ht, !**/*.hta, !**/*.htc, !**/*.htd, !**/*.war, !**/*.ear, !**/*.htmls, !**/*.ihtml, !**/*.mht, !**/*.mhtm, !**/*.mhtml, !**/*.ssi, !**/*.stm, !**/*.stml, !**/*.ttml, !**/*.txn, !**/*.xhtm, !**/*.xhtml, !**/*.class, !**/*.iml",
+    "cSpell.words": [
+        "apifuzzer",
+        "appscan",
+        "banorte",
+        "buildah",
+        "checkmarx",
+        "CICD",
+        "creds",
+        "dast",
+        "devsecops",
+        "dotenv",
+        "elif",
+        "imagestream",
+        "interruptible",
+        "lstrah",
+        "quarkus",
+        "sast",
+        "skopeo",
+        "tolower",
+        "toupper"
+    ],// Using the light mode
+    "indentRainbow.indicatorStyle": "light",
+    // we use a simple 1 pixel wide line
+    "indentRainbow.lightIndicatorStyleLineWidth": 1,
+    // the same colors as above but more visible
+    "indentRainbow.colors": [
+    "rgba(255,255,64,0.3)",
+    "rgba(127,255,127,0.3)",
+    "rgba(255,127,255,0.3)",
+    "rgba(79,236,236,0.3)"],
+    "http.proxyStrictSSL": false,
+}

@@ -1,0 +1,85 @@
+.build-pnpm:
+  image: quay.ocp.banorte.com/golden/nodejs-22
+  stage: build
+  variables:
+    ANGULAR_VERSION: "19.0.2"
+    GIT_STRATEGY: clone
+    CI: "false"
+    BUILD_IMAGE_VERSION: 22
+  before_script:
+    - npm install -g pnpm
+    - npx pnpm -v
+
+    - echo "📦 Verificando versiones"
+    - node -v
+    - npm -v
+
+    - echo "🧹 Limpiando archivos previos"
+    - rm -rf node_modules
+    - rm -f package-lock.json yarn.lock
+
+    - echo "📥 Instalando dependencias con pnpm"
+    - npx pnpm install --frozen-lockfile
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 180 days
+    paths:
+      - www/
+      - dist/
+      - build/
+ 
+  needs:
+    - job: prepare
+      optional: true
+  after_script:
+    # Verificar output
+    - echo "📂 Verificando directorio de build"
+    - NX_PROJECT=$(echo "$CI_PROJECT_TITLE" | sed 's/^app-//')
+    - echo $NX_PROJECT
+    - pnpm -v
+   # - ls -la dist/apps/ || echo "⚠️ No existe dist/apps"
+   # - ls -la dist/apps/$CI_PROJECT_TITLE/ || echo "⚠️ No existe app"
+    #- ls -la dist/apps/$CI_PROJECT_TITLE/browser || echo "⚠️ No existe browser out
+
+  
+  tags:
+    - $RUNNER_DOCKER
+
+
+.build-pnpm-angular:
+  extends: .build-pnpm
+  script:
+    - echo "🔍 Proyectos disponibles:"
+    - npx pnpm nx show projects
+
+    - echo "🔍 Apps:"
+    - npx pnpm nx show projects --type=app
+    - NX_PROJECT=$(echo "$CI_PROJECT_TITLE" | sed 's/^app-//')
+    #- export NX_PROJECT=$CI_PROJECT_TITLE
+    
+    - echo "✅ Usando proyecto $NX_PROJECT"
+
+    - export NX_CLOUD_DISABLED=true
+
+    - echo "🔨 Construyendo Angular (NX)"
+    - npx pnpm nx run $NX_PROJECT:build --configuration=production --skip-nx-cache
+
+   
+.build-pnpm-react:
+  extends: .build-pnpm 
+  script:
+    - echo "🔨 Construyendo aplicación"
+    #- pnpm nx run nombre-app:build --configuration=ambiente
+    - pnpm nx run $NX_PROJECT:build --configuration=$ENV --skip-nx-cache
+    
+.build-pnpm-vue:
+  extends: .build-pnpm  
+  script:
+    - echo "🔨 Construyendo aplicación"
+    - npm run build verbose
+.build-npm-express:
+  extends: .build-pnpm
+  script:
+    - echo "🔨 No es necesario la contruucción aplicación, se maneja todo en Dockerfile"
+    

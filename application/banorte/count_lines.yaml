@@ -1,0 +1,14 @@
+stages:
+  - metrics
+
+count_lines_of_code:
+  stage: metrics
+  image: alpine:latest
+  before_script:
+    - echo "🔧 Instalando dependencias en Alpine"
+    - apk add --no-cache cloc git
+  script:
+    - echo "📊 Conteo de líneas de código del repositorio"
+    - cloc .
+  rules:
+    - when: manual

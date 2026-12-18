@@ -1,0 +1,355 @@
+stages:
+  - deploy
+
+variables:
+  url: $APPSCAN_URL
+  # Credenciales
+  loginDastConfig: $CI_PROJECT_DIR\dast.login
+  manualExploreDastConfig: $CI_PROJECT_DIR\manualexplorer.exd
+  # aseHostname: winchmweb01qa.edificios.gfbanorte
+  # aseApiKeyId: EJFP0YJ76QBYVYUC10KOD7SURSG1QKVG
+  # aseApiKeySecret: F4KJNPT28XQ8F7LEDNWQ0BTHTQ39ZLM2
+  
+  aseAppName: $CI_PROJECT_NAME
+  sevSecGw: highIssues
+  maxIssuesAllowed: 1000 # NO detecta falsos positivos
+  #Prod scanTemplate: 3967
+  # scanTemplate: 15
+  # Debe ser clone, para tomar los archivos del repositorio, como login y remplazar por el ultimo valor
+  GIT_STRATEGY: none
+
+include:
+#  - local: /general/gitlab/prepare.yml
+
+  - local: /general/gitlab/default-rules.yml
+  - local: "/security/appscan/appscanase_create_application_ase.yml"
+  - local: "/security/appscan/appscanase_create_folder.yml"
+  - local: "/security/appscan/appscanase_scan.yml"
+  - local: "/security/appscan/appscanase_get_pdf_report_from_enterprise.yml"
+  - local: "/security/appscan/appscanase_get_xml_report_from_enterprise.yml"
+  - local: "/security/appscan/appscanase_convert_ase_dast_xml_to_gitlab_json.yml"
+  - local: "/security/appscan/appscanase_check_security_gate.yml"
+
+# Este para el proyecto general, no de microservicios, el cual busca el ManualExplorer en el grupo de seguridad.
+search-appscan-login:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/alpine:latest
+  variables:
+    SECURITY_GROUP: 1037
+    GIT_STRATEGY: none
+  script: |
+
+    apk add --no-cache curl jq gnu-libiconv 2> /dev/null || echo "Error instalar librerias";
+
+    ERROR="\e[91m" && INFO="\e[34m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+
+    URL_GRUPO="$CI_API_V4_URL/groups/$SECURITY_GROUP/projects?simple=1&per_page=100"
+
+    PROJECTS=$(curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$URL_GRUPO" -k);
+
+    echo "PROJECTS_GROUP_SECURITY=$PROJECTS";
+
+    PROJECT_LOGIN=$(echo $PROJECTS | jq '.[0].id'); 
+
+    echo "Proyectos del grupo $SECURITY_GROUP;";
+    echo  $PROJECTS | jq '.[] |  del (.namespace)';
+
+    echo -e "Buscando proyecto ${INFO} $SUBGROUP_NAME  ${TXT_CLEAR}";
+
+    # SUBGROUP_NAME=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}'); echo "Buscando el proyecto; $SUBGROUP_NAME";
+
+    if [[ ! -z ${CI_ID_HOPEX} ]]; then
+        echo -e  "${SUCCESS}  Se reutiliza licencia de ID-HOPEX ${TXT_CLEAR}"
+        SUBGROUP_NAME=$(echo $CI_ID_HOPEX | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}'); echo "Buscando el proyecto; $SUBGROUP_NAME";
+    else
+        SUBGROUP_NAME=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}'); echo "Buscando el proyecto; $SUBGROUP_NAME";
+    fi
+
+    PROJECT_LOGIN_MATCH=$(echo $PROJECTS | jq -r --arg queryname "$SUBGROUP_NAME" '.[] | select(.name == $queryname).id')
+
+    if [[ -z ${PROJECT_LOGIN_MATCH} ]]; then
+        echo -e "${ERROR} No se encontro proyecto, en el grupo de dast.login ${TXT_CLEAR}"
+        exit 1;
+    else
+        PROJECT_LOGIN=$PROJECT_LOGIN_MATCH;
+    fi
+
+    URL_DATS_LOGIN_FILE="$CI_API_V4_URL/projects/$PROJECT_LOGIN_MATCH/repository/files/$CI_PROJECT_NAME.login?ref=main"
+    # NOTA Es mejor apuntar a /raw para ver el contenido directamente, falta probar
+    #URL_DATS_LOGIN_FILE="$CI_API_V4_URL/projects/$PROJECT_LOGIN_MATCH/repository/files/$CI_PROJECT_NAME.login/raw?ref=main"
+
+    echo "URL FILE $URL_DATS_LOGIN_FILE";
+    URL_DATS_LOGIN_FILE=$(curl -o filecontent.json --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" $URL_DATS_LOGIN_FILE -k);
+
+    # Validacion del contendio del archivo
+    # ESTATUS_CODE_INSUMO=$( curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" $URL_DATS_LOGIN_FILE -k -s -o /dev/null -w "%{http_code}");
+    # if [[ $ESTATUS_CODE_INSUMO == *"404"* ]]; then
+    #     echo -e  "${ERROR} File not found! filecontent.json from ${BOLD} $CI_PROJECT_NAME.exd?ref=main ${TXT_CLEAR}";
+    # else 
+    #     echo -e "${INFO} File found ${TXT_CLEAR} from $CI_PROJECT_NAME.exd";
+    # fi;
+
+    jq '.content' filecontent.json | sed -e 's|["'\'']||g' | base64 -d >dastloginUTF8.exd
+    iconv -f utf-8 -t utf-16le dastloginUTF8.exd >dast.login
+  artifacts:
+    paths:
+      - $CI_PROJECT_DIR/dast.login
+  allow_failure: false
+  retry: 2
+  rules:
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH != "qa"'
+      when: never
+    # Habilitar en QA  para MCA
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH == "qa"'
+    - if: $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "qa" && $CI_PIPELINE_SOURCE != 'merge_request_event' && $APPSCAN_MACRO == "1"      
+    - if: $OC_DEPLOY_NAME == "weblogic-operator" && $APPSCAN_MACRO == "1"      
+    - if: $CI_PROJECT_NAME == "dast" && $APPSCAN_MACRO == "1"      
+    - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH && $APPSCAN_MACRO == "1"
+    - if: $DAST_TEST != null && $APPSCAN_MACRO == "1"
+  interruptible: true
+  tags:
+    - $RUNNER_DOCKER
+
+search-appscan-manualexplorer:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/alpine:latest
+  variables:
+    SECURITY_GROUP: 482
+    GIT_STRATEGY: none
+  script: |
+
+    apk add --no-cache curl jq gnu-libiconv 2> /dev/null || echo "Error instalar librerias";
+
+    ERROR="\e[91m" && INFO="\e[34m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+
+    # SUBGRUPO_NAME=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+
+    if [[ ! -z ${CI_ID_HOPEX} ]]; then
+        echo -e  "${SUCCESS}  Se reutiliza licencia de ID-HOPEX ${TXT_CLEAR}"
+        SUBGRUPO_NAME=$(echo $CI_ID_HOPEX | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+    else
+        SUBGRUPO_NAME=$(echo $CI_PROJECT_NAMESPACE | (tr "/" "\n") | tail -1 | awk '{print toupper($0)}')
+    fi
+
+    URL_GRUPO="$CI_API_V4_URL/groups/$SECURITY_GROUP/projects?simple=1&per_page=100"
+
+    echo -e "Buscando proyecto ${INFO} $SUBGRUPO_NAME  ${TXT_CLEAR}";
+
+    PROYECTOS=$(curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$URL_GRUPO" -k)
+    PROYECTO_MANUALEXPLORER=$(echo $PROYECTOS | jq '.[0].id');  echo "Proyectos del grupo $SECURITY_GROUP; $PROJECTS ";
+    PROYECTO_MANUALEXPLORER_LOCALIZADO=$(echo $PROYECTOS | jq -r --arg queryname "$SUBGRUPO_NAME" '.[] | select(.name == $queryname).id');  echo "Buscando el proyecto; $SUBGRUPO_NAME";
+
+    echo "Listado de proyectos";
+    echo "$PROYECTOS" | jq '.[].name' ;
+    if [[ -z ${PROYECTO_MANUALEXPLORER_LOCALIZADO} ]]; then
+        echo -e  "${ERROR}  No se encontro proyecto, en el grupo de manualexplorer´s ${TXT_CLEAR}"
+        exit 1;
+    else
+        PROYECTO_MANUALEXPLORER=$PROYECTO_MANUALEXPLORER_LOCALIZADO;
+    fi
+
+    # Buscar el nombre del proyecto como archivo.exd
+
+    URL_MANUAL_EXPLORER_FILE="$CI_API_V4_URL/projects/$PROYECTO_MANUALEXPLORER/repository/files/$CI_PROJECT_NAME.exd?ref=main"
+    #URL_MANUAL_EXPLORER_FILE="$CI_API_V4_URL/projects/$PROYECTO_MANUALEXPLORER/repository/files/$CI_PROJECT_NAME.exd?ref=main"
+
+    echo " URL FILE $URL_MANUAL_EXPLORER_FILE";
+
+    $(curl -o manualexplorer.json --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" $URL_MANUAL_EXPLORER_FILE -k);
+    
+    ls -lstrah 
+
+    # Validacion del contendio del archivo
+    # ESTATUS_CODE_INSUMO=$( curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" $URL_MANUAL_EXPLORER_FILE -k -s -o /dev/null -w "%{http_code}");
+    # if [[ $ESTATUS_CODE_INSUMO == *"404"* ]]; then
+    #     echo -e  "${ERROR} File not found! manualexplorer.json from  ${BOLD} $CI_PROJECT_NAME.exd?ref=main ${TXT_CLEAR}";
+    # else 
+    #     echo -e "${INFO} File found ${TXT_CLEAR} from $CI_PROJECT_NAME.exd";
+    # fi
+
+    jq '.content' manualexplorer.json | sed -e 's|["'\'']||g' | base64 -d >manualexplorerUTF8.exd
+    iconv -f utf-8 -t utf-16le manualexplorerUTF8.exd >manualexplorer.exd;
+
+  artifacts:
+    paths:
+      - $CI_PROJECT_DIR/manualexplorer.exd
+  allow_failure: false
+  rules:
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH == "qa"'
+    - if: $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "qa" && $CI_PIPELINE_SOURCE != 'merge_request_event' && $APPSCAN_MACRO == "2"
+    - if: $OC_DEPLOY_NAME == "weblogic-operator"  && $APPSCAN_MACRO == "2"
+    - if: $CI_PROJECT_NAME == "dast" && $APPSCAN_MACRO == "2"
+    - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH && $APPSCAN_MACRO == "2"
+    - if: $DAST_TEST != null && $APPSCAN_MACRO == "2"
+  interruptible: true
+  tags:
+    - $RUNNER_DOCKER
+
+# AppScan apartir de la obtenecion del archivo o variable de gitlab del deploy URL
+dast-appscan:
+  tags: 
+    - $RUNNER_DAST #Runner
+  stage: deploy
+  variables:
+    SECURITY_GROUP: 482
+    GIT_STRATEGY: none
+  before_script: |
+
+    # $aseAppName = 'Demo';
+
+    # echo "Proyecto: $CI_PROJECT_NAME, aseAppName: $aseAppName";
+    # $aseAppName = $CI_PROJECT_NAME -replace "-", "";
+    echo "Variable aseAppName: $aseAppName";
+
+
+    Get-ChildItem . -Force 
+
+    if ([string]::IsNullOrWhitespace($DAST_DISABLE)){
+      Write-Host "DAST_DISABLE, Iniciando escaneo DAST";  
+    } else {
+      Write-Host "DAST_DISABLE, No aplica escaneo DAST"; 
+
+      $filePath = ".\scan_report\gl-dast-report.json"
+      if (-Not (Test-Path $filePath)) {
+          # Si no existe, crear el archivo y agregar contenido
+          New-Item -ItemType Directory -Path .\scan_report
+          Write-Host "Se crea reporte gl-dast-report.json empty"; 
+          New-Item -ItemType File -Path .\scan_report\gl-dast-report.json
+          Write-Host "Reporte Generado";
+      } else {
+          Write-Host "El reporte ya existe, no se creó."
+      }
+      exit 0;
+    }
+
+    if ([string]::IsNullOrWhitespace($APPSCAN_MACRO)){
+      Write-Host "`e[31m ⚠️ ======================= ⚠️ `e[0m";
+      Write-Host "`e[31m 🙅‍♂️ ATENCIÓN : El servicio no ha sido configurado para el escaneo DAST, `e[0m";
+      Write-Host "`e[31m 🙅‍♂️ favor de agregar el insumo en la ruta del repositorio como dast/${aseAppName}.json o dast/${aseAppName}.xml `e[0m";
+      Write-Host "`e[31m 🙅‍♂️ según corresponda o abrir un issue en Work Items asignado al equipo de DAST para su atención `e[0m";
+      Write-Host "`e[31m ⚠️ ======================= ⚠️ `e[0m";
+      $requestJson="{`"titulo`":`"Ausencia de variable Macro`",`"canal`":`"ErrorMacro`",`"notificacion`":`"teams`",`"application`":`"$CI_PROJECT_NAMESPACE`",`"project_name`":`"$CI_PROJECT_NAME`",`"project_id`":$CI_PROJECT_ID,`"branch`":`"$CI_COMMIT_REF_NAME`",`"build_created_at`":`"$CI_JOB_STARTED_AT`",`"repository_url`":`"$CI_PROJECT_URL`"}";
+      Write-Host "Request a enviar $requestJson";
+      Invoke-RestMethod -Method POST -ContentType "application/json" -Body "$requestJson" -Uri "$URL_POWERAPP" -SkipCertificateCheck
+      exit 1;
+    }
+    # Eliminar archivo que no pertenecen al escaneo, si es 1 
+    if ($APPSCAN_MACRO -eq 0) {
+      Write-Host  "Escaneo default";
+      Remove-Item -path $CI_PROJECT_DIR\* -recurse -exclude *.pdf,*.json,*.xml
+    }
+    if ($APPSCAN_MACRO -eq 1) {
+      Write-Host  "Escaneo por dast.login";
+      Remove-Item -Path $CI_PROJECT_DIR\* -Recurse -Force -Exclude *.login
+    }
+    if ($APPSCAN_MACRO -eq 2) {
+      Write-Host  "Escaneo por manualexplorer.exd";
+      Remove-Item -Path $CI_PROJECT_DIR\* -Recurse -Force -Exclude *.exd
+    }
+
+    if ([string]::IsNullOrWhitespace($APPSCAN_URL)){
+      Write-Host "APPSCAN_URL no definida.";     
+    } else {
+      Write-Host "URL escaneo $APPSCAN_URL"; 
+    }
+
+    Get-ChildItem . -Force       
+  script:
+    - !reference [.appscanase_create_application_ase, script]
+    - !reference [.appscanase_create_folder, script]
+    - !reference [.appscanase_scan, script]
+    - !reference [.appscanase_get_pdf_report_from_enterprise, script]
+    - !reference [.appscanase_get_xml_report_from_enterprise, script]
+    - !reference [.appscanase_convert_ase_dast_xml_to_gitlab_json, script]
+    - !reference [.appscanase_check_security_gate, script]
+  after_script:
+    # - Copy-Item .\scan_report\gl-dast-report.json gl-dast-report.json
+    # - Get-ChildItem . -Force
+    - |
+      $source = ".\scan_report\gl-dast-report.json"
+      $dest = ".\gl-dast-report.json"
+      echo "ultimo paso"
+      curl -o dast.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fdast.json/raw?ref=main"
+
+      if (Test-Path $source) {
+          $content = Get-Content $source -Raw
+
+          if ([string]::IsNullOrWhiteSpace($content) -or $content.Length -lt 5) {
+              Write-Host "Archivo vacío o inválido, usando dast.json"
+              Copy-Item "dast.json" $dest -Force
+          } else {
+              Write-Host "Archivo válido, copiando..."
+              Copy-Item $source $dest -Force
+          }
+      } else {
+          Write-Host "No existe el archivo, usando dast.json"
+          Copy-Item "dast.json" $dest -Force
+      }
+
+      Get-ChildItem . -Force
+  needs:
+    - job: prepare
+      optional: true
+      artifacts: true
+    - job: search-appscan-manualexplorer
+      optional: true
+      artifacts: true
+    - job: search-appscan-login
+      optional: true
+      artifacts: true
+    - job: openshift:deploy
+      optional: true
+      artifacts: true
+    - job: deploy-is
+      optional: true
+      artifacts: true
+  rules:
+    - if: $DAST_TEST != null 
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH != "qa"'
+      when: never
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH == "qa"'
+    - !reference [.rules-development, rules]
+    - !reference [.rules-default, branch-default]
+  retry:
+    max: 1
+    when: script_failure
+  interruptible: true
+  allow_failure: false
+  artifacts:
+    when: always
+    reports:
+      dast: gl-dast-report.json
+      #dast: .\scan_report\gl-dast-report.json
+    paths:   
+        - gl-dast-report.json
+        - "*.pdf"
+
+
+upload_report:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/toolbox
+  variables:
+    GIT_STRATEGY: clone
+  script: |
+    git config --global http.sslVerify false
+    # git clone https://access-token:$ACCESS_TOKEN@lnxocpgit1.dev.ocp.banorte.com:5443/desarrollo-y-servicios/desarrollo-multicanalidad/asm/ap0556-asm/dast-report.git repo_destino
+    git clone https://access-token:$ACCESS_TOKEN@$DAST_REPORT_REPOSITORY repo_destino
+    cp gl-dast-report.json repo_destino/reports/gl-dast-report-$PROJECT_NAME_SOURCE.json
+    cd repo_destino/reports
+
+    # Verificar si hay cambios
+    if [[ -n $(git status -s) ]]; then
+      git config user.email "pavel.palma.nicolas@banorte.com"
+      git config user.name "PAVEL PALMA"
+      git add gl-dast-report-$PROJECT_NAME_SOURCE.json
+      git commit -m "Reporte de vulnerabilidades DAST proyecto $PROJECT_NAME_SOURCE"
+      git push origin main
+    else
+      echo "No hay cambios para commit."
+    fi;
+  tags:
+    - $RUNNER_DOCKER 
+  needs:
+    - job: dast-appscan
+      optional: true
+      artifacts: true

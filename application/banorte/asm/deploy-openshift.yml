@@ -1,0 +1,67 @@
+include:
+        - local: "/security/appscan/dast_remote.yml"
+        - local: "/security/checkmarx/checkmarx-anchor.yml"
+        - local: "/security/clair/clair-anchor.yml"
+        - local: /general/gitlab/default-rules.yml
+        - local: /general/gitlab/rules-temporal.yml
+
+variables:
+        MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+
+# cache:
+#        paths:
+#               - .m2/repository
+#        key: "$CI_COMMIT_REF_NAME"
+
+stages:
+        - openshift
+
+deploy to openshift qa:
+        stage: openshift
+        variables:
+                IMAGE_TAG: $CI_COMMIT_SHORT_SHA-$CI_PROJECT_NAME
+        when: manual
+        only:
+                - QA
+                - qa
+        trigger:
+                project: $PROJECT_ACIC
+                branch: QA
+                strategy: depend
+
+deploy to openshift prod:
+        stage: openshift
+        variables:
+                IMAGE_TAG: $CI_COMMIT_SHORT_SHA-$CI_PROJECT_NAME
+        when: manual
+        only:
+                - main
+        trigger:
+                project: $PROJECT_ACIC
+                branch: main
+                strategy: depend
+
+dast-appscan:
+        extends: .AppscanRemote
+        stage: .post
+        rules:
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+
+
+sast-checkmarx-scan:
+        extends: .sast-checkmarx-scan
+        stage: test
+        rules:
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '
+
+container-scanning-clair:
+        extends: .Clair
+        stage: test
+        rules:
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev" '
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "QA" '
+                - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" '

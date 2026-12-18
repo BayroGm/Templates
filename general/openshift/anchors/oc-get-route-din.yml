@@ -1,0 +1,32 @@
+.oc-get-route:
+  script: |
+
+    if [[ -n $NO_EXPOSE_ROUTE  ]]; then
+      echo "Route expose";
+    else
+      echo -e "\e[0Ksection_start:`date +%s`:route_openshift[collapsed=true]\r\e[0KROUTES";
+    
+      oc get route
+
+      if [[ "$HELM_REPO_URL" == *"ms-1.0.2"* ]]; then
+        TEMP4NOW=$CMD_RELEASE_NAME
+      else
+        TEMP4NOW="$CMD_RELEASE_NAME-ms"
+      fi;
+      echo "HELM_REPO $HELM_REPO_URL"
+      echo "ROUTE: $TEMP4NOW"
+    
+      ROUTE_NAME=$(oc get route $TEMP4NOW -o jsonpath='{.spec.host}') > /dev/null || echo "No existe la ruta";
+      ROUTE_TLS=$(oc get route $TEMP4NOW -o jsonpath='{.spec.tls}') > /dev/null || echo "No existe la ruta";
+      if [ ! "$ROUTE_TLS" ]; then ROUTE_DEPLOY="http://$ROUTE_NAME"; else ROUTE_DEPLOY="https://$ROUTE_NAME"; fi;
+      
+      # Crear variable
+      # curl --request POST --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/variables" --form "value=${ROUTE_DEPLOY}"   --form "key=APPSCAN_URL"  -k 2> /dev/null || echo "Variable configurada"; 
+      # # Actualizar variable
+      # curl --request PUT --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/variables/APPSCAN_URL" --form "value=${ROUTE_DEPLOY}"  -k; 
+      
+      echo -e "\e[0Ksection_end:`date +%s`:route_openshift\r\e[0K"; 
+    
+      echo -e " ${WARNING} ($TEMP4NOW) ${TXT_CLEAR} ${BOLD} $ROUTE_DEPLOY ${TXT_CLEAR} "; 
+
+    fi;

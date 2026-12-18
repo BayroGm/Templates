@@ -1,0 +1,108 @@
+# Job para buscar el proyecto "dast" al mismo nivel que lo invoco,
+# Esto para solo configurar 1 proyecto y no n, como asm 60 repos mismo manual explorer
+# Artifacts https://gitlab.com/gitlab-org/gitlab/-/issues/285100
+.AppscanRemote:
+  stage: deploy 
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables: 
+    SECURITY_GROUP: 482
+  before_script: |
+
+      if [[ -z ${DAST_DISABLE} ]]; then 
+        echo "DAST_DISABLE, Iniciando escaneo DAST";  
+      else 
+        echo "DAST_DISABLE, No aplica escaneo DAST"; 
+        # New-Item -ItemType Directory -Path .\scan_report
+        # Write-Host "Se crea reporte gl-dast-report.json empty"; 
+        # New-Item -ItemType File -Path .\scan_report\gl-dast-report.json
+        exit 0;
+      fi;
+
+      echo "Iniciando la busqueda del proyecto dast en el mismo namespace";
+      echo "APPSCAN_URL $APPSCAN_URL";
+      
+      echo " Consultar la url para prevalidar su existencia";
+      statusCode=$(curl "$APPSCAN_URL" 2> /dev/null || echo "Could not resolve host");
+            
+      echo "Estatus de la APPSCAN_URL=$statusCode";
+
+      if [[ $statusCode == *"resolve host"* ]]; then
+        echo " La url no responde requiere manualexplorer";
+      fi;
+
+      # DEPENDIENDO DEL ESTATUS, SE IRA POR MANUAL EXPLORER.
+      
+      echo "Search dast project in namespace $CI_PROJECT_NAMESPACE"
+
+      GET_PROJECT_ID="$CI_API_V4_URL/projects?search_namespaces=true&search=${CI_PROJECT_NAMESPACE}"
+      echo "GET project $GET_PROJECT_ID";
+
+      # Buscar proyecto DAST, para ejecutar appscan
+      PROJECT_ID=$(curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN"  \
+      -H "Content-Type: application/json" \
+      "${GET_PROJECT_ID}" -k | jq -r --arg queryname "dast" '.[] | select(.name == $queryname).id')
+
+      if [[ -z ${PROJECT_ID} ]]
+      then
+        echo "No existe el proyecto con nombre dast";
+        exit 1;
+      else 
+        echo "Se encontró el proyecto con nombre dast $PROJECT_ID (id)";
+      fi;
+
+      # Buscar el trigger id 
+      echo "Trigger pipeline project exec $PROJECT_ID url $APPSCAN_URL";
+
+      get_triggerid="$CI_API_V4_URL/projects/${PROJECT_ID}/triggers";
+      echo "GET - trigger $get_triggerid";
+
+      TRIGGER_ID=$(curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+      -H "Content-Type: application/json" \
+      "${get_triggerid}" -k \
+      | jq '.[].id')
+
+      # Buscar el trigger token 
+      get_triggertoken="$CI_API_V4_URL/projects/${PROJECT_ID}/triggers/${TRIGGER_ID}"
+      echo "GET - token $get_triggertoken"
+
+      TRIGGER_INFO=$(curl --request GET --header "PRIVATE-TOKEN:$ACCESS_TOKEN"  -H "Content-Type:application/json" "${get_triggertoken}" -k )
+      echo "Result Trigger $TRIGGER_INFO";
+
+      TOKEN_TRIGGER=$(echo $TRIGGER_INFO | jq '.token')
+
+      echo "TT $TOKEN_TRIGGER";
+  script: |
+
+    # Ejecutar pipeline remoto
+    post_trigger_pipeline="$CI_API_V4_URL/projects/${PROJECT_ID}/trigger/pipeline"
+    echo "EXEC PIPELINE TRIGGER POST - $post_trigger_pipeline"
+
+    # Pasarle las variable de la URL (CAmbiar por que la rama defaul es dev)
+    # data="{ \"token\":$TOKEN_TRIGGER,\"ref\":\"dev\", \"variables\":{\"APPSCAN_URL\":\"$APPSCAN_URL\" } }"
+    # data="{ \"token\":\"$CI_JOB_TOKEN\",\"ref\":\"dev\", \"variables\":{\"APPSCAN_URL\":\"$APPSCAN_URL\",\"PROJECT_NAME_SOURCE\":\"$CI_PROJECT_NAME\" } }"
+    data="{ \"token\":\"$TOKEN_DAST_REMOTE\",\"ref\":\"dev\", \"variables\":{\"APPSCAN_URL\":\"$APPSCAN_URL\",\"PROJECT_NAME_SOURCE\":\"$CI_PROJECT_NAME\" } }"
+
+    echo "DATA JSON =>  $data";
+
+    # Realizar el curl
+    curl -o responseTriggerPipeline.json --request POST  \
+          --data "$data" \
+          -H "Content-Type:application/json" \
+          "${post_trigger_pipeline}" -k 
+
+      # curl -o responseTriggerPipeline.json --request POST  \
+      #   --insecure \
+      #   --form token=$CI_JOB_TOKEN \
+      #   --form ref=dev \
+      #   --form "variables[APPSCAN_URL]=$APPSCAN_URL" \
+      #   -H "Content-Type:application/json" \
+      #   "$post_trigger_pipeline" -k
+
+
+
+    echo "============= RESPONSE TRIGGER PIPELINE ============";
+    cat responseTriggerPipeline.json
+
+  tags: 
+    - $RUNNER_DOCKER 
+

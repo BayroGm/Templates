@@ -1,0 +1,48 @@
+.oc-identify-canary:
+  script: |
+    DEPLOY_INICIAL="false"
+
+    if [[ ! -z ${HELM_RELEASE_NAME} ]]; then
+      CMD_RELEASE_NAME=$HELM_RELEASE_NAME
+    else
+      CMD_RELEASE_NAME=$CI_DEPLOY_NAME
+    fi
+
+    echo "=== IDENTIFY ==="
+
+    # ✅ detectar si existe stable
+    if oc get deployment "$CMD_RELEASE_NAME-stable" -n $OC_NAMESPACE >/dev/null 2>&1; then
+      echo "✅ Existe stable → ir a canary"
+      DEPLOY_INICIAL="false"
+    else
+      echo "❌ No existe stable → primer deploy"
+      DEPLOY_INICIAL="true"
+    fi
+
+    # ✅ obtener imagen stable
+    echo "obtener imagen stable"
+
+    if oc get deployment "$CMD_RELEASE_NAME-stable" -n $OC_NAMESPACE >/dev/null 2>&1; then
+
+      IMAGE_STABLE=$(oc get deployment "$CMD_RELEASE_NAME-stable" \
+        -n $OC_NAMESPACE \
+        -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
+
+    else
+      echo "No existe deployment → usar imagen pipeline"
+      IMAGE_STABLE=""
+    fi
+
+    if [[ -z "$IMAGE_STABLE" ]]; then
+      IMAGE_STABLE=$CI_REGISTRY_IMAG_QUAY
+    fi
+    
+    # ✅ canary siempre nueva imagen
+    echo "canary siempre nueva imagen"
+    IMAGE_CANARY=$CI_REGISTRY_IMAG_QUAY
+
+    # export
+    echo "DEPLOY_INICIAL=$DEPLOY_INICIAL" > build.env
+    echo "IMAGE_STABLE=$IMAGE_STABLE" >> build.env
+    echo "IMAGE_CANARY=$IMAGE_CANARY" >> build.env
+    echo "CMD_RELEASE_NAME=$CMD_RELEASE_NAME" >> build.env

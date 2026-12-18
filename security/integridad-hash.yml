@@ -1,0 +1,52 @@
+#https://docs.podman.io/en/latest/markdown/podman-images.1.html
+integridad-hash:
+  stage: test
+  variables:
+    RUNNER_GENERATE_ARTIFACTS_METADATA: "true"
+    USER : $QUAY_USER
+    PASS : $QUAY_PASS
+    REGISTRY  : $QUAY_REGISTRY
+    TAG_REGISTRY_ORIGEN : $CI_PROJECT_NAMESPACE
+    TAG_REGISTRY_DESTINO : $QUAY_REGISTRY/$CI_PROJECT_NAME
+    TAG_VERSION_PREVIA: snapshot
+    TAG_VERSION_NUEVA: snapshot
+  image: quay.ocp.banorte.com/base/cicd/nodejs:latest
+  script: |
+
+    # Generar archivo con sha del commit
+    echo "Commit = $CI_COMMIT_SHA" > integridad-hash.txt
+
+    # Agregar sha de la imagen
+    
+    # echo -e "${INFO}======= MANIFIESTO (Auditoria) \U0002705 ===== QUAY ${TXT_CLEAR}";
+    # echo -e "Buscando obtener el ${SUCCESS}digests ${TXT_CLEAR}";
+    # IMAGEN_NUEVA=$CI_PROJECT_NAMESPACE:$LAST_VERSION-$TAG_VERSION_NUEVA;
+    # IMAGEN_NUEVA=$TAG_REGISTRY_DESTINO:$LAST_VERSION-$TAG_VERSION_NUEVA;
+  
+    # echo -e "Descargar imagen subida $IMAGEN_NUEVA";    
+    # podman pull $IMAGEN_NUEVA 2> /dev/null || echo -e "${WARNING}Error al descargar imagen ${TXT_CLEAR}";
+
+    # echo -e "${INFO}Mostrar todas las imagenes disponibles ${TXT_CLEAR}";
+    # podman images -a --digests 
+
+    # echo -e "Buscar digest con $TAG_REGISTRY_DESTINO con version $LAST_VERSION-$TAG_VERSION_NUEVA ";
+
+    # MANIFEST=$(podman images -a --digests | grep $TAG_REGISTRY_DESTINO | grep $LAST_VERSION-$TAG_VERSION_NUEVA  | awk '{print $3}')
+    # if [ -z ${MANIFEST} ]; 
+    # then
+    #   echo -e "Sin manifiesto encontrado";
+    # else 
+    #   echo -e "Generando el manifiesto a los artefactos."
+    #   echo -e $MANIFEST >> $CI_PROJECT_DIR/integridad-hash.txt
+    # fi;
+  interruptible: true
+  artifacts:
+    when: always
+    paths: 
+      - $CI_PROJECT_DIR/integridad-hash.txt  
+  rules:
+    # - if: $CI_PIPELINE_SOURCE != "push"
+    # - if: $CI_PIPELINE_SOURCE != "web"    
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" 
+  tags:
+    - $RUNNER_DOCKER 

@@ -1,0 +1,8 @@
+*.txt
+*.csv
+security/templates/node_modules/
+*package-lock.json
+security/secrets/convert.json
+cd-pipeline.yml
+ci-pipeline.yml
+pipeline.html

@@ -1,0 +1,12 @@
+.uninstall-helm:
+  image: 
+      name: quay.ocp.banorte.com/base/helm 
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  interruptible: true
+  script:
+    - echo "Se elimina el despliegue $CI_DEPLOY_NAME"
+    - helm uninstall $CI_DEPLOY_NAME 2 > /dev/null || echo "No se pudo desinstalar"
+  tags:
+    - $RUNNER_DOCKER

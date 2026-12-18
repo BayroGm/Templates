@@ -1,0 +1,64 @@
+.gcp-login:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcp:helm
+  tags:
+    - $RUNNER_DOCKER 
+  interruptible: true
+  before_script: 
+    # gcloud container clusters get-credentials NOMBRE_DEL_CLUSTER --zone ZONA_DEL_CLUSTER --project NOMBRE_DEL_PROYECTO
+    # - echo $AUT_PIPELINE > service_account.json
+    # - gcloud auth activate-service-account --key-file=service_account.json
+    # - gcloud container clusters get-credentials $CLUSTER_GCP --region $REGION_CLUSTER --project $GCP_PROJECT
+    # - gcloud config set project $GCP_PROJECT
+    # - gcloud container clusters create k1
+    - ls -lstrah 
+    - |
+      # Identificacion de imagen de job
+      if [[ $CI_JOB_IMAGE == *"podman"* || $CI_JOB_IMAGE == *"buildah"* || $CI_JOB_IMAGE == *"docker"* ]]; then
+        echo "Job para manipulación de imagenes de contenedor en GCP"
+        export CLOUD_SERVICE_AUTHENTICATION=registry
+        export PACKAGE_MANAGER=dnf
+      elif [[ $CI_JOB_IMAGE == *"gcloud"* || $CI_JOB_IMAGE == *"alpine"* ]]; then
+        echo "Imagen base gcloud sdk alpine"
+        export PACKAGE_MANAGER=apk
+      fi
+    - |
+      echo "validando SA ..."
+      if [[ ! -z ${CYBERARK_URL_SA} ]]; then
+        if [[ $PACKAGE_MANAGER == "dnf" ]]; then
+          echo "Instalación de jq con dnf"
+          dnf -y update 2> /dev/null || echo "Error al hacer update";
+          dnf -y install jq 2> /dev/null || echo "Error al instalar jq";
+          dnf clean all 2> /dev/null || echo "Error al hacer clean";
+          curl --http1.1 --request GET -H "Content-Type:application/json" "$CYBERARK_URL_SA" -k | jq -r '.Content' > service_account.json
+        elif [[ $PACKAGE_MANAGER == "apk" ]]; then
+          # echo "Instalación de jq con apk"
+          apk add --no-cache jq 2> /dev/null || echo "Fallo el instalar jq pero continuamos..."
+          echo "Debug cloud/gcp/gcp-login.yml"
+          curl --request GET -H "Content-Type:application/json" "$CYBERARK_URL_SA" -k | jq -r '.Content' > service_account.json
+        fi
+        echo "Service account obtenida a través de API"
+        GCP_SA_JSON="service_account.json"
+        echo -e "\e[0Ksection_start:$(date +%s):sa_content[collapsed=true]\r\e[0KShow SA "
+        cat service_account.json
+        echo -e "\e[0Ksection_end:$(date +%s):sa_content\r\e[0K"
+      else
+        echo "Service account obtenida a través de Var Gitlab"
+        GCP_SA_JSON=${!NAME_VAR_SA}
+        echo "Nombre del archivo SA: $GCP_SA_JSON"
+      fi
+    - |
+      if [[ $CLOUD_SERVICE_AUTHENTICATION == "registry" ]]; then
+        # Login a registry productivo de banorte para hacer pull
+        podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY" || echo "Error login quay $QUAY_REGISTRY";
+        podman pull $CI_REGISTRY_IMAG_QUAY --tls-verify=false
+        # Login a artifact registry de GCP
+        podman login --username _json_key --password-stdin $CLOUD_REGISTRY < $GCP_SA_JSON
+      else
+        # Login a proyecto GCP
+        echo "Login a proyecto GCP"
+        gcloud auth activate-service-account --key-file=$GCP_SA_JSON
+        export GOOGLE_APPLICATION_CREDENTIALS=$GCP_SA_JSON
+        gcloud config set project $PROJECT_ID
+        gcloud auth list
+      fi

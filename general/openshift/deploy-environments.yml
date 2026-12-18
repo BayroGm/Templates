@@ -1,0 +1,152 @@
+stages:
+  - build
+  - deploy
+
+include:
+  - local: /general/gitlab/default-rules.yml
+  
+
+
+prepare-deploy:
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  needs:
+    - job: push-image
+      artifacts: true
+      optional: true
+  stage: deploy
+  script: |
+      if [[ -n "$CLUSTERS_QA_PRE_1" && -n "$CLUSTERS_QA_PRE_2" && "$CI_COMMIT_BRANCH" == "qa" ]];then 
+        URL_GITLAB_CI_YAML="$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/general%2Fopenshift%2Fenvironments%2Fdeploy%2Dparallel%2D2.yml/raw?ref=main"
+        echo "Deploy paralelo de ambientes qa y pre";
+      else
+        URL_GITLAB_CI_YAML="$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/general%2Fopenshift%2Fenvironments%2Fdeploy%2Dparallel.yml/raw?ref=main"
+        echo "Deploy paralelo de ambientes qa";
+      fi;
+      
+      # curl -o pipeline-down-stream.yml --request GET ${URL_GITLAB_CI_YAML} -k;
+      curl -o pipeline-down-stream.yml -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "${URL_GITLAB_CI_YAML}"
+
+      if [[ "$CI_COMMIT_BRANCH" == "qa" ]];then 
+        if [[ -n "$CLUSTERS_QA_PRE_1" ]] && [[ -n "$CLUSTERS_QA_PRE_2" ]];then
+          sed -i "s|\[ENVIRONMENT_GITLAB_1\]|\[$CLUSTERS_QA_PRE_1\]|g" pipeline-down-stream.yml
+          sed -i "s|\[ENVIRONMENT_GITLAB_2\]|\[$CLUSTERS_QA_PRE_2\]|g" pipeline-down-stream.yml
+          echo "Configurando ambientes para deploy paralelo de ambientes qa y pre";
+        else
+          sed -i "s|\[ENVIRONMENT_OPENSHIFT\]|\[$CLUSTERS_QA\]|g" pipeline-down-stream.yml
+          echo "Configurando ambientes para deploy paralelo de ambientes qa";
+        fi;
+      fi;
+
+      if [[ "$CI_COMMIT_BRANCH" == "main" ]];then 
+        sed -i "s|\[ENVIRONMENT_OPENSHIFT\]|\[$CLUSTERS_PRD\]|g" pipeline-down-stream.yml
+      fi;
+
+      echo "$CI_REGISTRY_IMAG_QUAY";
+    
+      # Asignar la vairable de la imagen replazandola en yaml.
+      sed -i "s|REPLACE_REGISTRY_IMAG_QUAY|$CI_REGISTRY_IMAG_QUAY|g" pipeline-down-stream.yml
+    
+      cat pipeline-down-stream.yml;
+  interruptible: true
+  artifacts:
+    paths:
+      - pipeline-down-stream.yml
+  rules:
+    - !reference [.rules-staging, rules]
+    - !reference [.rules-production, rules]
+  tags:
+    - $RUNNER_DOCKER
+
+# Para generar el ambiente de pruebas
+deploy:environments-staging:
+  stage: deploy
+  needs:
+    - job: prepare-deploy
+      optional: true
+      artifacts: true
+  rules:    
+    - !reference [.rules-staging, rules]
+  environment:
+    name: staging
+    action: start
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+  trigger:
+    include:
+      - artifact: pipeline-down-stream.yml
+        job: prepare-deploy
+
+# Para generar el ambiente de producción
+deploy:environments-production:
+  stage: deploy
+  needs:
+    - job: prepare-deploy
+      optional: true
+      artifacts: true
+  environment:
+    name: production
+    action: start
+  rules:    
+    - !reference [.rules-production, rules]
+  variables:
+    PARENT_PIPELINE_ID: $CI_PIPELINE_ID
+  trigger:
+    include:
+      - artifact: pipeline-down-stream.yml
+        job: prepare-deploy
+
+  # include: pipeline-down-stream.yml  # Para que funcione tiene que existir, pero se genera como artefacto... en el job superior
+  #interruptible: true no se puede aplicar con trigger
+  # tags: No lo necesita, pero no hereda el contennido del Repositorio del compliance, se ejecuta con referencia al gitlab-ci.yml
+  #   - $RUNNER_DOCKER
+
+# TRIGGER PIPELINE OTRO PROYECTO Y RAMA ESPECIFICA
+# deploy-trigger-project:
+#   stage: deploy
+#   needs:
+#     - job: prepare-deploy
+#       optional: false
+#       artifacts: true
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules-mr-manual]
+#     - !reference [.rules-staging, rules]
+#     - !reference [.rules-production, rules]
+#   trigger:
+#     project: desarrollo-y-pruebas/desarrollo-medios-de-pago-adquirente/ap00158-payworks/prueba-helm
+#     strategy: depend
+#     # branch: qa
+#     # branch: $CI_COMMIT_REF_NAME
+
+# TRIGGER PIPELIN POR MEDIO DE LA API
+# deploy-trigger-project:
+#   stage: deploy
+#   needs:
+#     - job: prepare-deploy
+#       optional: false
+#       artifacts: true
+#   rules:
+#     - !reference [.rules-development, rules-manual]
+#     - !reference [.rules-feature, rules-mr-manual]
+#     - !reference [.rules-staging, rules]
+#     - !reference [.rules-production, rules]
+#   # Ejecucicón del CICD (TRIGGER PIPELINE), del Yaml descargado en la preparación.
+#   script:
+#     # - curl -o pipeline-down-stream.yml --header "PRIVATE-TOKEN:$ACCESS_TOKEN" "$URL_GITLAB_TRIGGER_PIPELINE" -k;
+#     - curl -X POST  --fail  -F token=glptt-3ea6c191e41da330b72aff9422920878d43e2e77  -F ref=qa  "$URL_GITLAB_TRIGGER_PIPELINE" -k; 
+#     # - curl -X POST  --fail  -F token=$CI_JOB_TOKEN  -F ref=qa  "$URL_GITLAB_TRIGGER_PIPELINE" -k; 
+#   tags:
+#     - $RUNNER_DOCKER
+
+# trigger: <nombre_del_disparador>
+# Similar a POST /api/v4/projects/:id/trigger/pipeline
+#{
+# "token": "<token_del_disparador>",
+# "ref": "<nombre_de_la_rama>",
+# "variables": [
+#   {
+#     "key": "VAR_NAME",
+#     "value": "VAR_VALUE"
+#   }
+# ]
+#}

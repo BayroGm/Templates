@@ -1,0 +1,233 @@
+stages:
+  - build
+  - test
+  - deploy
+
+include:
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+  - local: /general/gitlab/variables-power.yml
+  #
+  # Security
+  - local: '/security/checkmarx/checkmarx.yml'  #SAST y SCA
+  - local: '/security/secrets/detect-secrets.yml' # DETECCION- DE SECRETOS
+  - local: '/security/check-vulnerabilities.yml'
+
+build-app-netcore: 
+  stage: build
+  script:
+    - ls 
+    - dotnet restore
+    - dotnet build 
+    - dotnet publish -c Release -o ./publish
+    # Copiar archivos de configuración para incluirlos como artefactos
+    - mkdir config
+    - Copy-Item "$pwd\AMIM.AppWeb\appsettings.*.json" -Destination "config" -Force
+  artifacts:
+    paths:
+      - publish # Guardar binario para despliegue
+      - config # Guardar el archivo de config para despliegue
+  rules: 
+    - if: $TEC_BUILD == "dotnet"
+  tags:
+    - winamimg01ds
+    
+build-app-netframework:
+  stage: build
+  variables:
+    DEBUG: true
+    GIT_STRATEGY: clone
+  needs:
+      - job: prepare
+        artifacts: true
+  script:
+    - git config --system core.longpaths true
+    - $solutionPath = "$pwd\AMIM_WEBForm\AMIM_WEBForm.csproj"
+    - $publishPath = "$pwd\publicacion"
+    - echo "URL Path Solucion :$solutionPath"
+    - echo "URL Path destino  :$publishPath"
+    #- $buildCommand = "MSBuild `"$solutionPath`" /p:PublishFile=FolderFile /p:OutDir=`"$publishPath`""
+    - echo "Comando a ejecutar:$buildCommand"
+    #- Invoke-Expression $buildCommand
+    - MSBuild `"$solutionPath`" /p:PublishFile=FolderFile /p:OutDir=`"$publishPath`"
+    - Get-ChildItem -Path $publishPath
+    
+    # Copiar archivos de configuración para incluirlos como artefactos
+    - mkdir config
+    - Copy-Item "$pwd\AMIM_WEBForm\Web.*.config" -Destination "config" -Force
+  rules: 
+    - if: $TEC_BUILD != "dotnet"
+  artifacts:
+    paths:
+      - publicacion
+      - config
+    untracked: false
+    when: on_success
+    access: all
+    expire_in: 180 days
+  tags:
+    - winamimg01ds
+
+.deploy:
+  stage: deploy
+  when: manual
+  before_script:    
+    - git config --system core.longpaths true
+
+  script: 
+    #- !reference [.anchor-env-vars, script]
+
+    - echo "Tipo de build:$TEC_BUILD"
+    
+    - |
+      if ($env:TEC_BUILD -eq "dotnet") {
+        echo "Deploy para .NET Core"
+
+        $source = "$pwd\publish"
+        $sourceconfig = "$pwd\config"
+        $dest = "D:\AMIM\AMIM_MVC"
+
+        echo "Origen Publicacion:$source"        
+        ls $source
+
+        echo "Origen Configuracion:$source"
+        ls $sourceconfig
+
+        
+        echo "Destino:$dest"
+
+        Get-ChildItem $source -Recurse | ForEach-Object {
+          $target = $_.FullName.Replace($source, $dest)
+          
+          if ($_.PSIsContainer) {
+            New-Item -ItemType Directory -Path $target -Force | Out-Null
+          } else {
+            Copy-Item $_.FullName -Destination $target -Force
+          }
+        }
+        
+        echo "Copiar config para el CLUSTER_NAME:$CLUSTER_NAME archivo origen $pwd\config\appsettings.$CLUSTER_NAME.json en $dest"
+        Copy-Item "$pwd\config\appsettings.$CLUSTER_NAME.json" -Destination "$dest\appsettings.json" -Force
+
+        ls $dest
+      }
+      else {
+        echo "Deploy para .NET Framework"
+
+        ls config
+
+        Get-ChildItem "publicacion\_PublishedWebsites\AMIM_WEBForm" -Recurse | ForEach-Object {
+          $dest = $_.FullName.Replace("$pwd\publicacion\_PublishedWebsites\AMIM_WEBForm", "D:\AMIM\AMIM_Web")
+          Copy-Item $_.FullName -Destination $dest -Force -ErrorAction SilentlyContinue
+        }
+
+        echo "Copiar config por ambiente:$ambiente"
+
+        Copy-Item "$pwd\config\Web.$ambiente.config" -Destination "D:\AMIM\AMIM_Web\Web.config" -Force
+
+        Get-Content "D:\AMIM\AMIM_Web\Web.config"
+        ls D:\AMIM\AMIM_Web
+
+        echo "Copiar $ambiente en Web.config"    
+        ls "$pwd\config"    
+        Copy-Item "$pwd\config\Web.$ambiente.config" -Destination "D:\AMIM\AMIM_Web\Web.config" -Force
+        Get-Content -Path "D:\AMIM\AMIM_Web\Web.config"     
+        ls D:\AMIM\AMIM_Web   
+      }
+
+deploy-app-dev:
+  extends: .deploy
+  when: delayed
+  start_in: 1 minutes
+  needs:
+    - job: build-app-netframework
+      artifacts: true
+      optional: true
+    - job: build-app-netcore
+      artifacts: true
+      optional: true
+    - job: envs-vars
+      artifacts: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: false
+
+  variables:
+    ambiente: Dev
+    CLUSTER_NAME: Dev
+    DEBUG: true
+    GIT_STRATEGY: none
+  tags:
+    - winamimg01ds
+
+deploy-app-qa:
+  extends: .deploy
+  needs:
+    - job: build-app-netframework
+      artifacts: true
+      optional: true
+    - job: build-app-netcore
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: false
+    - job: envs-vars
+      artifacts: true
+    - deploy-app-dev
+  variables:
+    ambiente: Qa
+    CLUSTER_NAME: Qa
+    DEBUG: true
+    GIT_STRATEGY: none
+  tags:
+    - winamimg01qa
+    
+deploy-app-prod:
+  extends: .deploy
+  needs:
+    - job: build-app-netframework
+      artifacts: true
+      optional: true
+    - job: build-app-netcore
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: false
+    - job: envs-vars
+      artifacts: true
+    - deploy-app-qa
+  variables:
+    ambiente: MainSalaA    
+    CLUSTER_NAME: MainSalaA
+    DEBUG: true
+    GIT_STRATEGY: none
+  tags:
+    - winamima01pr 
+ 
+deploy-app-prod-b:
+  extends: .deploy
+  needs:
+    - job: build-app-netframework
+      artifacts: true
+      optional: true
+    - job: build-app-netcore
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: false
+    - job: envs-vars
+      artifacts: true
+    - deploy-app-qa
+  variables:
+    ambiente: MainSalaB
+    CLUSTER_NAME: MainSalaB
+    DEBUG: true
+    GIT_STRATEGY: none
+  tags:
+    - winamiweb01bpr 
+ 

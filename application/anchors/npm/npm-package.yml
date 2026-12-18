@@ -1,0 +1,88 @@
+.build-npm:
+
+#$BUILD_IMAGE
+  stage: build
+  variables:
+    BUILD_IMAGE: quay.ocp.banorte.com/golden/nodejs-${BUILD_IMAGE_VERSION}
+    #ANGULAR_VERSION: "19.0.2"
+    ANGULAR_VERSION: "20.3.25"
+    GIT_STRATEGY: clone
+    CI: "false"
+    BUILD_IMAGE_VERSION: 20
+  #image: quay.ocp.banorte.com/golden/nodejs-${BUILD_IMAGE_VERSION}
+  image: $BUILD_IMAGE
+  before_script: 
+    # Información de versiones
+    - echo "📦 Verificando versiones"
+    - node -v
+    - npm -v
+
+    - ldd --version
+    - cat /etc/os-release
+    # Limpieza profunda
+    - echo "🧹 Limpiando archivos previos"
+    - rm -rf node_modules
+    # - rm -f package-lock.json
+    - rm -f yarn.lock
+    - npm cache clean --force
+    
+    # Instalación con legacy peer deps
+    - echo "📥 Instalando dependencias"
+   
+    #- npm install --legacy-peer-deps  2>&1 ||  echo "Favor de revisar las dependencias utilizadas." <- Complicado se requiere resolver muchas dependencias obsoletas
+    # Este era el script para angular 
+    #- npm install --loglevel=error --force
+    - npm install --legacy-peer-deps
+    - npm config set registry  http://15.128.127.18:8081/repository/npm-registry/
+    
+    # Verificar instalación
+    # - echo "✅ Verificando node_modules"
+    # - ls -la node_modules | head -20 
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: 180 days
+    paths:
+      - www/
+      - dist/
+      - build/
+      - node_modules/
+  needs:
+    - job: prepare
+      optional: true
+  after_script:
+    # Verificar output
+    - echo "📂 Verificando directorio de build"
+    - ls -la build/ || ls -la www/ || echo "⚠️ No se encontró directorio de build"
+  
+  tags:
+    - $RUNNER_DOCKER
+
+.build-npm-angular:
+  extends: .build-npm
+  script:
+    #- npm list 
+    #- npm config set registry  http://15.128.127.18:8081/repository/npm-registry/
+    #- npm install -g --loglevel=error --force  
+    - npm install -g @angular/cli@$ANGULAR_VERSION --loglevel=error
+    #- npm list -g 
+    - echo $ANGULAR_VERSION
+    - ng version
+    - ng build --output-path="www" --configuration=production
+    
+.build-npm-react:
+  extends: .build-npm  
+  script:
+    - echo "🔨 Construyendo aplicación"
+    - npm run build 
+    
+.build-npm-vue:
+  extends: .build-npm  
+  script:
+    - echo "🔨 Construyendo aplicación"
+    - npm run build 
+.build-npm-express:
+  extends: .build-npm
+  script:
+    - echo "🔨 No es necesario la contruucción aplicación, se maneja todo en Dockerfile"
+    

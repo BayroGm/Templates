@@ -1,0 +1,28 @@
+mega-linter:
+  stage: test
+  image: quay.ocp.banorte.com/base/megalinter:v9
+
+  script:     
+    # Importante: Inyectar el certificado en el trust store del contenedor antes de ejecutar
+    - cat $BANORTE_CA_CERT_BUNDLE > /usr/local/share/ca-certificates/ca-banorte.crt
+    - cat  /usr/local/share/ca-certificates/ca-banorte.crt
+    - update-ca-certificates
+      
+    # Variable de entorno
+    # - cat $MEGA_LINTER_FILE > .mega-linter.yml
+    - echo "imprimir configuración de megalinter"
+    # - cat .mega-linter.yml
+
+    - "/bin/bash /entrypoint.sh"
+  variables:
+    DEFAULT_WORKSPACE: $CI_PROJECT_DIR
+    # Esta es la variable que mencionaste, útil si MegaLinter la consume internamente
+    GITLAB_CERTIFICATE_PATH: "$BANORTE_CA_CERT_BUNDLE"
+    # Variables adicionales para que motores internos confíen en el cert
+    NODE_EXTRA_CA_CERTS: "$BANORTE_CA_CERT_BUNDLE"
+    MEGALINTER_CONFIG: ".mega-linter.yml"
+  artifacts:
+    when: always
+    paths:
+      - reports
+    expire_in: 1 week

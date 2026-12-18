@@ -1,0 +1,146 @@
+variables:
+  SAST_EXCLUDED_PATHS: spec, test, target, tmp, tests, .mvn
+  SECURE_ANALYZERS_PREFIX: quay.ocp.banorte.com/base/gitlab/security-products
+
+stages:
+  - build
+  - test
+  - deploy
+
+include:
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+  - local: '/security/appscan/dast_remote.yml'  
+  - local: '/security/appscan/dast.yml' 
+  - local: '/security/clair/clair.yml'
+  - local: '/security/checkmarx/checkmarx.yml'  #SAST
+  - local: '/security/secrets/detect-secrets.yml' # DETECCIO DE SECRETOS
+  
+  - local: '/security/integridad-hash.yml'  
+  - local: '/security/check-vulnerabilities.yml'
+  - local: '/security/check-vulnerabilities-dast.yml'
+  
+  # Secret
+  # - template: Security/Secret-Detection.gitlab-ci.yml
+  # - template: Security/API-Fuzzing.gitlab-ci.yml
+  # - template: Security/SAST-IaC.gitlab-ci.yml
+  # - template: Security/SAST.gitlab-ci.yml (Deshabilitado)
+  # - template: Security/Container-Scanning.gitlab-ci.yml (Deshabilitado)
+  # - template: DAST.gitlab-ci.yml (Deshabilitado)
+
+# kics-iac-sast:
+#   variables:
+#     SAST_ANALYZER_IMAGE_TAG: "3.1"
+#   tags:
+#     - docker
+#   rules:
+#     - !reference [.rules-default, branch-default]
+#   needs:
+#     - job: unit-test
+#   interruptible: true
+
+
+# apifuzzer_fuzz:
+#   stage: test
+#   variables:
+#     GIT_STRATEGY: fetch
+#   interruptible: true
+#   tags:
+#     - docker
+#   before_script: |
+
+#     # Validar archivo 
+#     FILE="api.har";
+#     if [[ -f "$FILE" ]]; then
+#         echo "$FILE exists.";      
+#     else 
+#         echo "File api.har, no exists";
+#         exit 0;
+#     fi
+#     # api.json
+#     # 
+#   needs:
+#     - job: unit-test
+#   rules:
+#     - !reference [.rules-feature, rules]
+#     - !reference [.rules-development, rules]
+
+
+# eslint-sast:
+#   tags: 
+#     - '$RUNNER_DOCKER'
+#   rules:
+#     - !reference [.rules-development, rules]
+#    - !reference [.rules-feature, rules]
+#       when: manual
+#     - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" || $CI_COMMIT_BRANCH == "qa" '
+#       when: always
+
+
+# nodejs-scan-sast:
+#   tags:
+#     - '$RUNNER_DOCKER'
+#   rules:
+#     - !reference [.rules-development, rules]
+#    - !reference [.rules-feature, rules]
+#       when: manual
+#     - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" || $CI_COMMIT_BRANCH == "qa" '
+#       when: always
+
+# semgrep-sast:
+#   tags:
+#     - '$RUNNER_DOCKER'
+#   rules:
+#     - !reference [.rules-development, rules]
+#    - !reference [.rules-feature, rules]
+#       when: manual
+#     - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" || $CI_COMMIT_BRANCH == "qa" '
+#       when: always
+
+# spotbugs-sast:
+#   variables:
+#     SECURE_LOG_LEVEL: debug
+#     JAVA_OPTS: " -Xmx:1000MB"
+#   tags:
+#     - '$RUNNER_DOCKER'  
+#   rules:
+#     - !reference [.rules-development, rules]
+#    - !reference [.rules-feature, rules]
+#       when: manual
+#     - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" || $CI_COMMIT_BRANCH == "qa" '
+#       when: always
+      
+# dast:
+#   stage: dast
+#   dast_configuration:
+#     site_profile: "site-profile"
+#     scanner_profile: "scanner-profile"
+#   tags:
+#     - '$RUNNER_DOCKER'
+#   rules:
+#     - !reference [.rules-development, rules]
+#    - !reference [.rules-feature, rules]
+#       when: manual
+#     - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+#       when: always
+#   needs:
+
+
+# secret_detection:
+#   stage: test
+#   variables:
+#     SECURE_ANALYZERS_PREFIX: quay.ocp.banorte.com/base/gitlab/security-products
+#     GIT_STRATEGY: fetch
+#   artifacts:
+#     when: always
+#     reports:
+#       secret_detection: gl-secret-detection-report.json    
+#     paths:
+#       - "*.json"
+#   tags:
+#     - docker
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+    # - !reference [.rules-development, rules-mr]
+    # - !reference [.rules-staging, rules]

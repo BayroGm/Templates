@@ -1,0 +1,97 @@
+
+dast-appscan:
+    extends: .AppscanRemote
+    stage: deploy
+    after_script: |
+        CHILD_PIPELINE_ID=$(cat "responseTriggerPipeline.json" | jq -r '.id')
+        CHILD_PROJECT_ID=$(cat "responseTriggerPipeline.json" | jq -r '.project_id')
+        echo "CHILD_PIPELINE_ID : $CHILD_PIPELINE_ID"
+        echo "CHILD_PROJECT_ID : $CHILD_PROJECT_ID"
+        echo "CHILD_PIPELINE_ID="$CHILD_PIPELINE_ID >> build.env
+        echo "CHILD_PROJECT_ID="$CHILD_PROJECT_ID >> build.env
+    artifacts:
+        reports:
+            dotenv: build.env
+    needs:
+        - job: check-cd
+          optional: true
+          artifacts: true
+
+
+monitoreo-dast:
+    stage: deploy
+    image: quay.ocp.banorte.com/base/jq-git-oc:latest
+    script: |
+        
+        if [[ -z ${DAST_DISABLE} ]]; then 
+            echo "si se aplico escaneo DAST";  
+        else 
+            echo "no se aplico escaneo DAST"; 
+            exit 0;
+        fi;
+        
+        url_downstream_pipeline="$CI_API_V4_URL/projects/${CHILD_PROJECT_ID}/pipelines/${CHILD_PIPELINE_ID}"
+        echo "$url_downstream_pipeline"
+
+        status="created"
+
+        while [[ "$status" != "success" && "$status" != "failed" && "$status" != "canceled" ]]
+        do
+        curl -o dataPipeline.json --header "PRIVATE-TOKEN: $ACCESS_TOKEN" ${url_downstream_pipeline} -k
+        status=$(cat "dataPipeline.json" | jq -r '.status')
+        echo "status : $status"
+        sleep 60
+        done
+
+        if [[ $status == "success" ]]; then
+            echo "Escaneo DAST finalizado"
+            echo "✅reporte listo para descarga"
+        else
+            echo -e "❌ Error en el pipeline de escaneo DAST "
+            echo "El reporte no se genero correctamente"
+            exit 1
+        fi
+    needs:
+        -   job: dast-appscan
+            artifacts: true
+            optional: true
+    tags: 
+        - $RUNNER_DOCKER
+
+
+get-dast-report:
+    stage: deploy
+    image: quay.ocp.banorte.com/base/toolbox
+    script: |
+
+        if [[ -z ${DAST_DISABLE} ]]; then 
+            echo "si se aplico escaneo DAST";  
+        else 
+            echo "no se aplico escaneo DAST"; 
+            exit 0;
+        fi;
+
+        git config --global http.sslVerify false
+        git clone https://access-token:$ACCESS_TOKEN@lnxocpgit1.dev.ocp.banorte.com:5443/$REPORT_PATH.git repo_destino
+        cp "./repo_destino/reports/gl-dast-report-$CI_PROJECT_NAME.json" gl-dast-report.json
+        cd repo_destino/reports
+        git ls-files
+        # cat "gl-dast-report-$CI_PROJECT_NAME.json" > "gl-dast-report.json"
+        cp "gl-dast-report-$CI_PROJECT_NAME.json" gl-dast-report.json
+        echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kgl-dast-report "
+        cat gl-dast-report.json
+        echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K" 
+    needs:
+        -   job: monitoreo-dast
+            artifacts: true
+            optional: true
+    tags:
+        - $RUNNER_DOCKER
+    artifacts:
+      when: always
+      reports:
+        dast: "repo_destino/reports/gl-dast-report.json"
+        #dast: .\scan_report\gl-dast-report.json
+      paths:   
+          - repo_destino/reports/gl-dast-report.json
+          - gl-dast-report.json

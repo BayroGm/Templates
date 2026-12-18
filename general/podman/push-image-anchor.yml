@@ -1,0 +1,120 @@
+# Se cambia el tag de snapshot a staging y de staging a release, Se genera el template, para reducir lineas, en quay y openshift es el mismo job.
+# Staging debe existir despues de merge de DEV a QA
+# Release debe existir despues del merge de QA a prod y ser el mismo que latest
+#'s/\(.*\):/\1:VERSION-/'
+# Replace tag https://unix.stackexchange.com/questions/187889/how-do-i-replace-the-last-occurrence-of-a-character-in-a-string-using-sed
+
+.push-image:
+  image: quay.ocp.banorte.com/base/ubi9/skopeo
+  script: |
+
+
+    
+    ERROR="\e[91m" && INFO="\e[34m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+    echo -e "${INFO}================== REGISTRY PRIVATE (Quay) ================== ${TXT_CLEAR}"
+
+    echo "$CI_ID_HOPEX"
+
+        NAME_COMMIT=$(echo $CI_COMMIT_MESSAGE | sed "s|/|-|g");  
+    if [[ $NAME_COMMIT =~ "GOLDEN_IMAGE_REFRESH" || $NAME_COMMIT =~ "GOLDEN-IMAGE-REFRESH" || $NAME_COMMIT =~ "golden-image-refresh" ]]; then
+      TAG_VERSION_NUEVA="golden-image-refresh";
+      if [[ $CI_COMMIT_BRANCH == "main" ]]; then
+        TAG_VERSION_NUEVA="golden-image-refresh-prod";
+        echo "entro image golden"
+        COPIAR_GOLDEN_PROD="true";
+      fi
+      CI_ONLY_DEPLOY=true;
+      VERSION_ACTUAL=$LAST_VERSION
+        echo "La imagen proviene de GOLDEN_IMAGE $TAG_VERSION_NUEVA";    
+    fi; 
+
+
+
+    
+    # Para el versionado automático no se requiere de realizar el push de nuevas imagenes
+    if [[ $AUT_VERSIONES == "true" ]]; then
+      echo "Imagen a Subir $QUAY_REGISTRY/$CI_PROJECT_NAME:$VERSION_ACTUAL";
+      CI_REGISTRY_IMAG_QUAY="$QUAY_REGISTRY/$CI_PROJECT_NAME:$VERSION_ACTUAL";
+      echo "CI_REGISTRY_IMAG_QUAY_WITHOUT_TAG=$QUAY_REGISTRY/$CI_PROJECT_NAME" >> build.env 
+      echo "CI_REGISTRY_IMAG_QUAY=$CI_REGISTRY_IMAG_QUAY" >> build.env
+
+      echo "No se sube imagen, se pasa solo la variable de CI_REGISTRY_IMAG_QUAY_WITHOUT_TAG con el valor de CI_REGISTRY_IMAG_QUAY_WITHOUT_TAG y CI_REGISTRY_IMAG_QUAY con el valor de $CI_REGISTRY_IMAG_QUAY"
+      if [[ "${COPIAR_GOLDEN_PROD:-}" != "true" ]]; then
+        exit 0
+      fi
+      echo "El proceso sigue para hacer el golden-image-refresh"
+    fi;
+    
+
+
+
+    
+
+
+    # Validar si tenemos versión
+    if [[ $LAST_VERSION == "" ]]; then
+      IMAGE_ORIGEN=$TAG_REGISTRY_ORIGEN:$TAG_VERSION_PREVIA;
+      IMAGE_DESTINO=$TAG_REGISTRY_DESTINO:$TAG_VERSION_NUEVA;
+      IMAGE_ORIGEN_GOLDEN=$TAG_REGISTRY_ORIGEN:golden-image-refresh;
+    else 
+      # Si existe tag previo
+      if [[ $PREV_VERSION != "" && $CI_PIPELINE_SOURCE == "merge_request_event" ]]; then 
+     
+        # Solo aplica, cuando viene de un MergeRequest, no de tags. TODO
+        IMAGE_ORIGEN=$TAG_REGISTRY_ORIGEN:$PREV_VERSION-$TAG_VERSION_PREVIA;
+      else
+        IMAGE_ORIGEN=$TAG_REGISTRY_ORIGEN:$LAST_VERSION-$TAG_VERSION_PREVIA;
+      fi;
+      # Tomar el nuevo tag (staging, release)
+      IMAGE_DESTINO=$TAG_REGISTRY_DESTINO:$LAST_VERSION-$TAG_VERSION_NUEVA;
+      IMAGE_ORIGEN_GOLDEN=$TAG_REGISTRY_ORIGEN:$LAST_VERSION-golden-image-refresh;
+      # Si viene del job de generar la latest, se ignora el número de versión.
+      if [[ $TAG_VERSION_NUEVA == "latest" ]]; then 
+        IMAGE_DESTINO=$TAG_REGISTRY_DESTINO:$TAG_VERSION_NUEVA;
+      fi;
+    fi;
+
+
+    echo "$IMAGE_ORIGEN";    
+    echo "$IMAGE_DESTINO";
+
+
+    CI_REGISTRY_IMAGE="$IMAGE_DESTINO";
+    echo "$IMAGE_DESTINO"
+    echo "CI_REGISTRY_IMAG_QUAY=$CI_REGISTRY_IMAGE" >> build.env
+    echo "CI_REGISTRY_IMAG_QUAY_WITHOUT_TAG=$TAG_REGISTRY_DESTINO" >> build.env   
+    # echo "TAG_VERSION_NUEVA=$TAG_VERSION_NUEVA" >> build.env # Se comenta debido a que genera conflicto con el job de release
+    # echo "TAG_VERSION_DYNAMIC_VALUES=$LAST_VERSION-$TAG_VERSION_NUEVA" >> build.env
+
+    if [[ $COPIAR_GOLDEN_PROD == "true" ]]; then
+      echo "Copiando $IMAGE_ORIGEN_GOLDEN -> $IMAGE_DESTINO";
+      skopeo copy \
+      --src-creds ${QUAY_USER}:${QUAY_PASS} --src-tls-verify=false \
+      --dest-creds ${QUAY_USER}:${QUAY_PASS} --dest-tls-verify=false \
+      docker://${IMAGE_ORIGEN_GOLDEN} \
+      docker://${IMAGE_DESTINO} || { echo "ERROR: no se pudo crear ${IMAGE_DESTINO}"; exit 1; }
+      exit 0;
+    fi;
+    if [[ $CI_ONLY_DEPLOY == "true" ]]; then
+      echo "REDESPLIEGUE DE LA MISMA VERSIÓN"; 
+      exit 0;
+    fi;
+    if [[ $NAME_COMMIT =~ "GOLDEN_IMAGE_REFRESH" || $NAME_COMMIT =~ "GOLDEN-IMAGE-REFRESH" || $NAME_COMMIT =~ "golden-image-refresh" ]]; then
+      echo "REDESPLIEGUE DE golden-image-refresh";   
+      exit 0;
+    fi; 
+    
+
+    skopeo copy \
+        --src-creds  ${QUAY_USER}:${QUAY_PASS}  --src-tls-verify=false \
+        --dest-creds ${QUAY_USER}:${QUAY_PASS}  --dest-tls-verify=false\
+        docker://${IMAGE_ORIGEN} \
+        docker://${IMAGE_DESTINO}
+      
+
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: never
+  tags:
+    - $RUNNER_DOCKER

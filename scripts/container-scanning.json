@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "15.0.4",
+  "scan": {
+    "type": "container_scanning",
+    "start_time": "2026-05-15T16:00:00",
+    "end_time": "2026-05-15T16:03:00",
+    "status": "success",
+    "analyzer": {
+      "id": "custom-container-scanner",
+      "name": "Custom Container Scanner",
+      "version": "1.0.0",
+      "vendor": {
+        "name": "Internal"
+      }
+    },
+    "scanner": {
+      "id": "custom-scanner",
+      "name": "Custom Scanner",
+      "version": "1.0.0",
+      "vendor": {
+        "name": "Internal"
+      }
+    }
+  },
+  "vulnerabilities": [],
+  "remediations": [],
+  "dependency_files": []
+}

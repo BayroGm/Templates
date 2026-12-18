@@ -1,0 +1,175 @@
+stages:
+  - generate
+  - validate
+  - run-child-pipelines
+
+generate-config:
+  stage: generate
+
+  image:
+    name: quay.ocp.banorte.com/golden/python-38:latest
+
+  script:
+    - export TEC_BUILD="docker"
+    - export CI_ID_HOPEX="ap123-devsecops"
+
+    - cp tests/frameworks/java/quarkus.json PipeJSON.json
+
+    - python3 scripts/cicd.py
+
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):generated_files[collapsed=true]\r\e[0KARCHIVOS_GENERADOS"
+
+      ls -lah
+
+      echo -e "\e[0Ksection_end:$(date +%s):generated_files\r\e[0K"
+
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):generated_yaml[collapsed=true]\r\e[0KYAML_GENERADO"
+
+      cat ci-cd-pipeline.yml
+
+      echo -e "\e[0Ksection_end:$(date +%s):generated_yaml\r\e[0K"
+
+  interruptible: true
+
+  tags:
+    - podman
+
+  artifacts:
+    paths:
+      - "*.yml"
+
+validate-gitlab-syntax:
+  stage: validate
+
+  image:
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+
+  needs:
+    - generate-config
+
+  script:
+
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):received_files[collapsed=true]\r\e[0KARCHIVOS_RECIBIDOS"
+
+      ls -lah
+
+      echo -e "\e[0Ksection_end:$(date +%s):received_files\r\e[0K"
+
+    - |
+      if [ ! -f ci-cd-pipeline.yml ]; then
+        echo "No existe ci-cd-pipeline.yml"
+        exit 1
+      fi
+
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):yaml_to_validate[collapsed=true]\r\e[0KYAML_A_VALIDAR"
+
+      cat ci-cd-pipeline.yml
+
+      echo -e "\e[0Ksection_end:$(date +%s):yaml_to_validate\r\e[0K"
+
+    - |
+      jq --null-input \
+        --arg yaml "$(<ci-cd-pipeline.yml)" \
+        '.content=$yaml' \
+        > payload.json
+
+    - echo "PayloadJSON"
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):payload_json[collapsed=true]\r\e[0KPAYLOAD_JSON"
+
+      jq . payload.json
+
+      echo -e "\e[0Ksection_end:$(date +%s):payload_json\r\e[0K"
+
+    - |
+      HTTP_CODE=$(curl \
+        -k \
+        --silent \
+        --show-error \
+        --output lint-response.json \
+        --write-out "%{http_code}" \
+        --request POST \
+        --url "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/ci/lint?include_merged_yaml=true" \
+        --header "Content-Type: application/json" \
+        --header "PRIVATE-TOKEN: ${ACCESS_TOKEN}" \
+        --data @payload.json)
+
+      echo "HTTP_CODE=${HTTP_CODE}"
+
+    - |
+      if [ -f lint-response.json ]; then
+
+        echo -e "\e[0Ksection_start:$(date +%s):lint_response[collapsed=true]\r\e[0KGITLAB_LINT_RESPONSE"
+
+        jq . lint-response.json
+
+        echo -e "\e[0Ksection_end:$(date +%s):lint_response\r\e[0K"
+
+      else
+        echo "No se genero lint-response.json"
+        exit 1
+      fi
+
+    - |
+      if [ "${HTTP_CODE}" != "200" ]; then
+        echo "GitLab devolvio HTTP ${HTTP_CODE}"
+        exit 1
+      fi
+
+    - |
+      IS_VALID=$(jq -r '.valid // false' lint-response.json)
+
+      if [ "${IS_VALID}" = "true" ]; then
+
+        echo ""
+        echo "#########################################################"
+        echo "#                                                       #"
+        echo "#        ✅ VALIDACION DE PIPELINE EXITOSA ✅           #"
+        echo "#                                                       #"
+        echo "#   HTTP_CODE : ${HTTP_CODE}                            #"
+        echo "#   VALID     : ${IS_VALID}                             #"
+        echo "#                                                       #"
+        echo "#########################################################"
+        echo ""
+
+      else
+
+        echo ""
+        echo "#########################################################"
+        echo "#                                                       #"
+        echo "#            ❌ PIPELINE INVALIDO ❌                    #"
+        echo "#                                                       #"
+        echo "#########################################################"
+        echo ""
+
+        jq -r '.errors[]?' lint-response.json || true
+        exit 1
+
+      fi
+
+    - |
+      if jq -e '.merged_yaml' lint-response.json >/dev/null 2>&1; then
+
+        echo -e "\e[0Ksection_start:$(date +%s):merged_yaml[collapsed=true]\r\e[0KMERGED_YAML"
+
+        jq -r '.merged_yaml' lint-response.json
+
+        echo -e "\e[0Ksection_end:$(date +%s):merged_yaml\r\e[0K"
+
+      fi
+
+#trigger-generated-pipeline:
+#  stage: run-child-pipelines
+#  needs:
+#    - generate-config
+#    - validate-gitlab-syntax
+#  trigger:
+#    include:
+#      - artifact: ci-cd-pipeline.yml
+#        job: generate-config
+#  variables:
+#    VALIDATION_MODE: "true"

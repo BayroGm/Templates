@@ -1,0 +1,18 @@
+#https://gitlab.com/gitlab-org/gitlab/-/issues/285100l
+#https://docs.gitlab.com/ee/api/job_artifacts.html#download-a-single-artifact-file-by-job-id
+.update-artifacts:
+  stage: .post
+  script: 
+    - URL_PROJECT_BRIDGES="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID}/bridges?per_page=100"    
+    - curl -sS --header "PRIVATE-TOKEN:${API_TOKEN}" "$URL_PROJECT_BRIDGES" | jq '.[]' ;
+    - ID_PROJECT=$(curl -sS --header "PRIVATE-TOKEN:${API_TOKEN}" "$URL_PROJECT_BRIDGES" | jq '.[].downstream_pipeline.project_id');  
+    - ID_PIPELINE=$(curl -sS --header "PRIVATE-TOKEN:${API_TOKEN}" "$URL_PROJECT_BRIDGES" | jq '.[].downstream_pipeline.id');
+    - URL_JOBS_DOWNSTREAM="${CI_API_V4_URL}/projects/$ID_PROJECT/pipelines/$ID_PIPELINE/jobs";
+    - echo $URL_JOBS_DOWNSTREAM;
+    - ID_JOB=$(curl -sS --header "PRIVATE-TOKEN:${API_TOKEN}" "$URL_JOBS_DOWNSTREAM" | jq '.[] | select(.name == "DAST App Scan").id ');
+    - URL_JOB_ARTIFACT="$CI_API_V4_URL/projects/$ID_PROJECT/jobs/$ID_JOB/artifacts";    
+    - curl -sS --header "PRIVATE-TOKEN:$API_TOKEN" --output downstream-artifacts.zip "$URL_JOB_ARTIFACT";    
+    - unzip downstream-artifacts.zip
+    - ls -lstrah
+  tags:
+    - $RUNNER_DOCKER 

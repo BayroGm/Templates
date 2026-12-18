@@ -1,0 +1,9 @@
+# DOC: https://k6.io/blog/integrating-load-testing-with-gitlab/#configure-gitlab-ci
+loadtest-local:
+  image:
+    name: loadimpact/k6:latest
+    entrypoint: ['']
+  stage: loadtest-local
+  script:
+    - echo "executing local k6 in k6 container..."
+    - k6 run ./loadtests/performance-test.js

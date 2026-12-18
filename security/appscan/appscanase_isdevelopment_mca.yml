@@ -1,0 +1,11 @@
+.appscanase_isdevelopment_mca:
+  script:
+    - |
+      if ($env:DAST_QA -eq "true" -and $env:CI_COMMIT_BRANCH -eq "dev") {
+        curl -o gl-dast-report.json -k `
+          -H "PRIVATE-TOKEN:$env:ACCESS_TOKEN" `
+          "$env:CI_API_V4_URL/projects/$env:ID_PROJECT_TEMPLATES/repository/files/scripts%2Fdast.json/raw?ref=main"
+      }
+      else {
+        Write-Host "NO APLICA DAST"
+      }

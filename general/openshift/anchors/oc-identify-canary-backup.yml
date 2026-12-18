@@ -1,0 +1,95 @@
+.oc-identify-canary:
+  script: |
+    DEPLOY_INICIAL="true"
+
+    if [[ ! -z ${HELM_RELEASE_NAME} ]]; then
+      echo "CMD_RELEASE_NAME =  $HELM_RELEASE_NAME"
+      CMD_RELEASE_NAME=$HELM_RELEASE_NAME
+    else
+      echo "CMD_RELEASE_NAME =  $CI_DEPLOY_NAME"
+      CMD_RELEASE_NAME=$CI_DEPLOY_NAME
+    fi;
+    echo "encontrando imagen stable"
+    # Stable real
+    IMAGE_STABLE=$(oc get deployment "$CMD_RELEASE_NAME-stable" -o yaml | grep "image:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe imagen STABLE" ;
+
+
+    if [[ -z ${IMAGE_STABLE} ]]; then
+      echo -e "Imagen STABLE no encontrada, se utiliza CI_REGISTRY_IMAG_QUAY";
+      IMAGE_STABLE=$CI_REGISTRY_IMAG_QUAY
+    fi;
+    # Canary
+    echo "encontrando imagen canary"
+    IMAGE_CANARY=$(oc get deployment "$CMD_RELEASE_NAME-canary" -o yaml | grep "image:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe imagen canary" ;
+
+
+    if [[ -z ${IMAGE_CANARY} ]]; then
+      echo -e "Imagen CANARY no encontrada, se utiliza CI_REGISTRY_IMAG_QUAY";
+      IMAGE_CANARY=$CI_REGISTRY_IMAG_QUAY
+    fi;
+
+    echo "STABLE $IMAGE_STABLE"
+    echo "CANARY $IMAGE_CANARY"
+
+  
+    if [[ -z "$RESOURCE_STRATEGY" ]]; then
+      echo "RESOURCE_STRATEGY no definido"
+      exit 1
+    fi
+
+
+
+    if [[ $RESOURCE_STRATEGY == "route" ]]; then
+      echo "IDENTIFICACION mediante ROUTE"
+
+      ROUTE_STABLE=$(oc get route "$CMD_RELEASE_NAME-stable" -o yaml | grep "    name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe la ruta STABLE" ;
+      ROUTE_CANARY=$(oc get route "$CMD_RELEASE_NAME-canary" -o yaml | grep "    name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe la ruta CANARY" ;
+
+      
+      WEIGHT_STABLE=$(oc get route "$CMD_RELEASE_NAME-vanity" -o yaml | grep -A 3 'to:' | grep 'weight:' | awk '{print $2}') 2> /dev/null || echo -e "No existe vanity/WEIGHT STABLE" ;
+      WEIGHT_CANARY=$(oc get route "$CMD_RELEASE_NAME-vanity" -o yaml | grep -A 3 'alternateBackends:' | grep 'weight:' | awk '{print $2}') 2> /dev/null || echo -e "No existe vanity/WEIGHT CANARY" ;
+
+      if [[ ! -z ${ROUTE_STABLE} || ! -z ${ROUTE_CANARY} ]]; then
+        echo -e "Rutas encontradas STABLE: ${ROUTE_STABLE} CANARY : ${ROUTE_CANARY}";
+
+        if [[ ${WEIGHT_STABLE} -gt ${WEIGHT_CANARY} ]]; then
+          DEPLOY_INICIAL="true"
+        else
+          DEPLOY_INICIAL="false"
+        fi;
+
+      else
+        DEPLOY_INICIAL="true"
+      fi;
+
+    elif [[ $RESOURCE_STRATEGY == "service" ]]; then
+      echo "IDENTIFICACION mediante SERVICE"
+
+      SERVICE_STABLE=$(oc get svc "$CMD_RELEASE_NAME-stable" 2>/dev/null)
+      SERVICE_CANARY=$(oc get svc "$CMD_RELEASE_NAME-canary" 2>/dev/null)
+
+      if [[ -z ${SERVICE_STABLE} ]]; then
+        DEPLOY_INICIAL="true"
+      elif [[ -z ${SERVICE_CANARY} ]]; then
+        DEPLOY_INICIAL="true"
+      else
+        DEPLOY_INICIAL="false"
+      fi;
+
+    else
+      echo "RECURSO NO IDENTIFICADO ($RESOURCE_STRATEGY)"
+      exit 1
+    fi;
+
+    if [[ $CI_ONLY_DEPLOY == "true" ]]; then
+      echo "REDEPLOY CANARY/STABLE SIN CAMBIO DE TRAFICO";
+    fi;
+
+    echo "DEPLOY_INICIAL=$DEPLOY_INICIAL"
+    echo "IMAGE_STABLE=$IMAGE_STABLE"
+    echo "IMAGE_CANARY=$IMAGE_CANARY"
+
+    echo "DEPLOY_INICIAL=$DEPLOY_INICIAL" > build.env
+    echo "IMAGE_STABLE=$IMAGE_STABLE" >> build.env
+    echo "IMAGE_CANARY=$IMAGE_CANARY" >> build.env
+    echo "CMD_RELEASE_NAME=$CMD_RELEASE_NAME" >> build.env

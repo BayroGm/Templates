@@ -1,0 +1,19 @@
+.oc-apply:
+  image: 
+    name: quay.ocp.banorte.com/base/helm  
+  stage: deploy
+  variables:
+    GIT_STRATEGY: clone
+  interruptible: true
+  script:
+    - |
+      for archivo in ./${YAML_DIRECTORY}/*.yml ./${YAML_DIRECTORY}/*.yaml; do
+        echo ${YAML_DIRECTORY}
+        if [ -f "$archivo" ]; then
+          echo "archivo : $archivo"
+          # oc apply -f $archivo
+          oc apply -f $archivo -o json | jq  > /dev/null || echo "Problemas al aplicar yaml (Manifiesto, extensión, tamaño, etc)"
+        fi;
+      done;
+  tags:
+    - $RUNNER_DOCKER

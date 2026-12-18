@@ -1,0 +1,65 @@
+spec:
+  inputs:
+    job_name:
+      default: project-factory
+    image:
+      default: quay.ocp.banorte.com/base/jdk-11-node-22.12.0:latest
+    os: 
+      default: rhel
+    stage:
+      default: build
+---
+
+variables:
+  SECURE_LOGS: "true"
+  GITLAB_API_TOKEN: "$ACCESS_TOKEN"
+  GITLAB_API_ENDPOINT: "$CI_SERVER_URL"
+  PROJECT_DEFINITIONS_DIR: "../definitions"
+  PROJECT_FACTORY_NAME: "project-definitions"
+
+.initialize-job-context: &initialize-job-context
+  - |
+    set -euo pipefail
+    echo "--- STARTING JOB: '$CI_JOB_NAME' ---"
+
+initialize-project-factory:
+  stage: $[[ inputs.stage ]]
+  image: quay.ocp.banorte.com/base/toolbox
+  when: manual
+  allow_failure: false
+  before_script:
+    - *initialize-job-context
+  script:
+    - |
+      echo "Inializando recursos Project Factory"
+      git config --global http.sslCAInfo "$BANORTE_CA_CERT_BUNDLE"
+      git clone https://gitlab-ci-token:${CI_JOB_TOKEN}@$CI_DEPENDENCY_PROXY_SERVER/devsecops/operacion/project-factory/$PROJECT_FACTORY_NAME.git
+      echo "SOURCE_CODE_READY=true" > source.status
+
+  artifacts:
+    paths:
+      - $PROJECT_FACTORY_NAME/
+      - source.status
+    expire_in: 1 day
+
+run-project-factory:
+  image: $[[ inputs.image ]]
+  stage: $[[ inputs.stage ]]
+  variables:
+    GIT_STRATEGY: clone
+  needs:
+    - job: initialize-project-factory
+      artifacts: true
+  before_script:
+    - *initialize-job-context
+  script:
+    - |
+      echo "Ejecutando Project Factory..."
+      test -f source.status
+      cd $PROJECT_FACTORY_NAME
+      
+      echo "Instalando dependencias de forma segura..."
+      npm ci
+
+      echo "Ejecutando lógica de automatización 'process'..."
+      npm run start process

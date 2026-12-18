@@ -1,0 +1,55 @@
+# Ejemplo de variables requerida para que funcione
+#variables:
+#NEXUS_REPO_NAME: "payworkshelmtest"
+#NEXUS_REPO_URL: "http://15.128.127.18:8081/repository/${NEXUS_REPO_NAME}/"
+#NEXUS_USER: "payworkstest"
+#NEXUS_PASS: ""
+
+helm-package:
+  image: 
+      name: quay.ocp.banorte.com/base/base
+  stage: build
+  variables:
+    GIT_STRATEGY: clone
+
+    HELM_TEMPLATE_SERVER: quay.ocp.banorte.com
+    HELM_TEMPLATE_PATH: /base/templates-helm
+    HELM_TEMPLATE_USER: base+quay
+    HELM_TEMPLATE_PASSWORD: "<PASSWORD_IN_GROUP_DEVSECOPS"
+
+  script:
+    - echo "Helm package & Push Nexus..."
+    
+    - ls -lstrah
+
+    - HELM_CHART_NAME=$(grep -m1 name Chart.yaml | awk '{print $2}')
+    - HELM_CHART_VERSION=$(grep -m1 version Chart.yaml | awk '{print $2}')
+    
+    - helm lint . 
+    - helm package .
+
+    - ls -l
+    
+    - HELM_PACKAGE_FILE="$HELM_CHART_NAME-$HELM_CHART_VERSION.tgz"
+    - echo $HELM_PACKAGE_FILE;
+    
+    
+    - env | grep NEXUS_REPO_URL 
+    - curl -v --upload-file "${HELM_PACKAGE_FILE}" -u ${NEXUS_USER}:${NEXUS_PASS} ${NEXUS_REPO_URL} -k 2> /dev/null || echo "Error al subir a nexus"
+
+    - echo "Publicar helm chart con formato OCI en Registry"
+    - export HELM_EXPERIMENTAL_OCI=1
+    - helm registry login "$HELM_TEMPLATE_SERVER" -u ${HELM_TEMPLATE_USER} -p "${HELM_TEMPLATE_PASSWORD}" --insecure
+    
+    - echo "$HELM_PACKAGE_FILE"
+    - | 
+      if [ -z "HELM_TEMPLATE_PATH"]; then    
+        echo "oci://${HELM_TEMPLATE_SERVER}/$HELM_TEMPLATE_PATH"
+         helm push "$HELM_PACKAGE_FILE" "oci://${HELM_TEMPLATE_SERVER}/$HELM_TEMPLATE_PATH" --insecure-skip-tls-verify
+      fi;
+  artifacts:
+    when: on_success
+    paths:
+      - "*.tgz"
+  tags:
+    - $RUNNER_DOCKER

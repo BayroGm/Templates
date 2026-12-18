@@ -1,0 +1,15 @@
+.oc-stop:
+  script: |
+
+    if [ -z ${LAST_VERSION} ]; 
+    then
+      oc scale ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY_NAME --replicas=0  --namespace $OC_NAMESPACE 2> /dev/null;          
+    else
+      if [[ -z ${PREV_VERSION} ]]; 
+      then
+        oc scale ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY_NAME --replicas=0  --namespace $OC_NAMESPACE 2> /dev/null;          
+      else
+        oc scale ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY_NAME-green --replicas=0  --namespace $OC_NAMESPACE 2> /dev/null;
+        oc scale ${OC_DEPLOYMENT_TYPE} $OC_DEPLOY_NAME-blue --replicas=0  --namespace $OC_NAMESPACE 2> /dev/null;
+      fi;
+    fi;

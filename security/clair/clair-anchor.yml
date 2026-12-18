@@ -1,0 +1,165 @@
+include:  
+  - local: '/general/quay/credentials.yml'
+
+.Clair:
+  image: quay.ocp.banorte.com/base/cicd/nodejs:latest
+  stage: .post
+  variables:
+    TAG: latest
+    GIT_STRATEGY: none 
+  script: |
+
+        if [[ -z ${CLAIR_DISABLE} ]]; then 
+            echo "si aplica escaneo de IMAGEN CLAIR";  
+        else 
+            echo "no aplica escaneo de IMAGEN CLAIR"; 
+            curl -o gl-dependency-scanning-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsca.json/raw?ref=main"
+            exit 0;
+        fi;
+        # yum install -y nodejs jq && yum clean packages 
+
+        echo "=== Obteniendo Escaneo Clair clair anchor ===";
+
+        HeaderAuth="Authorization:Bearer ${QUAY_APP_TOKEN}";
+        echo "HeaderAuth=$HeaderAuth";
+        
+        # Agregar organizacion 
+        if [[ -z ${QUAY_ORGANIZATION} ]]; 
+        then
+            echo "Variable de QUAY_ORGANIZATION no asignada en proyecto o grupo, se tomara el del usuario";
+            QUAY_ORGANIZATION="$QUAY_USER";  
+            echo "la  organizacion se asigna al usuario de las credenciales:$QUAY_ORGANIZATION";   
+        else 
+            echo "La  variable de la organización del la imagen es:$QUAY_ORGANIZATION";      
+        fi;
+        if [[ -z ${QUAY_REPOSITORY} ]];
+        then
+            QUAY_REPOSITORY=$QUAY_ORGANIZATION/$CI_PROJECT_NAME;
+        fi;
+        
+
+        # Si no tiene repositorio asignado de quay, tomara la que pueda armar con el user/name_project        
+        echo "DEBUG QUAY_REPOSITORY es:$QUAY_REPOSITORY";
+        COUNT=0;
+        for NAME_REPOSITORY in $(echo $QUAY_REPOSITORY | sed "s/,/ /g")
+        do 
+            let COUNT=$COUNT+1;
+            if [[ $NAME_REPOSITORY == *"/"* ]]; then
+              echo "La imagen contiene el detalle de que repositorio";
+              SCANING_REPOSITORY="$NAME_REPOSITORY";              
+            fi;
+
+            echo "Escanear el repositorio $SCANING_REPOSITORY";
+
+            UrlImagenInfo=${QUAY_SERVER}api/v1/repository/${SCANING_REPOSITORY};
+            IMAGEN_INFO=$(curl -X GET -H "${HeaderAuth}" $UrlImagenInfo -k );       
+
+            UrlGetSha="${QUAY_SERVER}api/v1/repository/${SCANING_REPOSITORY}/tag/";
+            echo "UrlGetSha=$UrlGetSha";            
+            MANIFEST_DIGEST=$(curl -X GET -H "${HeaderAuth}" $UrlGetSha -k | jq '.tags[0].manifest_digest' | sed -n 1,1p | sed 's/"//g')
+            
+            echo "INFO IMAGEN - $IMAGEN_INFO";
+            # Esta variable es super importante para dar visibilidad de que se escaneo
+            IMAGEN=$(echo $IMAGEN_INFO | jq '. | .namespace +":"+ .name');            
+            echo "Manifest_digest del cual se obtendra el escaneo $MANIFEST_DIGEST";
+            # Validar obtención del digest
+            if [[ ${MANIFEST_DIGEST} == "null" ]];
+            then
+              echo -w "${ERROR} No se encuentra el MANIFEST_DIGEST o manifest a escanear";
+              exit 1;
+            fi;
+
+            echo "====================================== PUBLIC IMAGE =";
+            # Marcar visible la imagen
+            UrlPublic="${QUAY_SERVER}api/v1/repository/${SCANING_REPOSITORY}/${MANIFEST_DIGEST}/visibility";
+            echo "Hacer publica la imagen; $UrlPublic";
+            
+            curl  --request PUT -H  "${HeaderAuth}" --form  "visibility=public" $UrlPublic -k ;            
+            curl  --request PUT -H  "${HeaderAuth}" --data '{"visibility":"public"}' $UrlPublic -k ;
+
+
+            echo "====================================== GET REPORT ======================================"
+            # Crear url para consulta del reporte
+            UrlGetReporte="${QUAY_SERVER}api/v1/repository/${SCANING_REPOSITORY}/manifest/${MANIFEST_DIGEST}/security?vulnerabilities=true";
+            
+            echo "UrlGetReporte=$UrlGetReporte";
+            
+            # Esperar a que responda 200 ok...
+            while [[ "$(curl -s -o /dev/null -I -w ''%{http_code}''  -H  "${HeaderAuth}" $UrlGetReporte -k )" != "200" ]]; do sleep 5 ;done;
+            
+            # Esperar a que este escaneado
+            #while [[ "$(curl -s -H  "${HeaderAuth}" $UrlGetReporte -k  | jq ''.status'' )" == "scanned" ]]; do sleep 5 ;done;
+            status="created"
+            while [[ "$status" != "scanned" ]]
+            do
+              curl -o dataPipeline.json  -X GET -H  "${HeaderAuth}"  $UrlGetReporte -k 
+              status=$(cat "dataPipeline.json" | jq -r '.status')
+              echo "status : $status";
+              sleep 10
+            done
+            
+            # Ejecutar la api para el resultado de la pestaña de vulnerabilidades y almacenarlo en archivo
+            curl  -X GET -H  "${HeaderAuth}"  $UrlGetReporte -k | jq '.'  > clair-scanning-report.json
+
+            # Por ahora se obtiene la imagen des este dato.
+            export IMAGE="${QUAY_SERVER}repository/$SCANING_REPOSITORY/manifest/$MANIFEST_DIGEST?tab=vulnerabilities";
+            echo "Ruta de la imagen, para abrir en navegador $IMAGE";
+            
+            #Contenido del script, que convierte el json de clair al formato de gitlab
+            sleep 5;
+            echo "====================================== CONVERT GITLAB JSON ======================================";
+            curl -o index.js -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fclair%2Fclair%2Dconvert%2Dcontainer%2Dscanning%2Dreport.js/raw?ref=main"
+            
+            node index.js
+            ls -lstra
+            cat convert.json > "gl-container-scanning-report-$COUNT.json"
+            
+        done;
+        
+
+        cat gl-container-scanning-report-*.json > gl-container-scanning-report.json       
+  
+        ls -lstra
+        
+        # Fucionar vulnerabilidades- # Funcionar array 
+        #find . -type f -name 'gl-container-scanning-report-*.json' -exec cat {} + | jq -s '.[].vulnerabilities' | jq -s 'add'
+        jq '.vulnerabilities[]' gl-container-scanning-report-*.json | jq -s > vulnerabilities.json
+        
+        # Fucionar las remediaciones
+        jq '.remediations[]' gl-container-scanning-report-*.json | jq -s > remediations.json
+        
+        echo "Obteniendo el extracto para funcionar";
+
+        # Pasandole el archivo como variable
+        # Tomar el ultimo escaneo y agregarle el conjunto de vulnerabilidades y remediaciones.
+        # jq --argjson variable $vulnes '.vulnerabilities = $variable' convert.json > a.json
+        jq '.vulnerabilities = 'input'' convert.json vulnerabilities.json > vulnerabilidades.json
+        
+        echo -e "\e[0Ksection_start:`date +%s`:info_openshift[collapsed=true]\r\e[0KINFO QUAY - SERVER"        
+        cat vulnerabilidades.json;      
+        echo -e "\e[0Ksection_end:`date +%s`:info_openshift\r\e[0K"
+    
+        # jq --argjson variable $remediaciones '.remediations = $remediaciones' a.json > b.json
+        jq '.remediations = 'input'' vulnerabilidades.json remediations.json > remediaciones.json
+        
+
+        echo -e "\e[0Ksection_start:`date +%s`:info_openshift[collapsed=true]\r\e[0KINFO FOR GIT - SERVER"     
+        cat remediaciones.json;
+        echo -e "\e[0Ksection_end:`date +%s`:info_openshift\r\e[0K"
+
+        # Si tiene multiples imagenes
+        if [[ $COUNT > 1 ]]; then
+          echo "Se realizo más de una consulta del escaneo";
+          cat remediaciones.json > gl-container-scanning-report.json 
+        fi;
+
+        ls -lstra 
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    when: always
+    reports:
+      container_scanning: gl-container-scanning-report.json
+    paths:   
+        - "*.json"
+  retry: 2

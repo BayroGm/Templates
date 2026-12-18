@@ -1,0 +1,56 @@
+stages: # List of stages for jobs, and their order of execution
+    - build
+    - deploy
+
+variables:
+    AZURE_CONTAINER_REGISTRY_NAME: "EU2BNTGDPRODCR" #cambia por environment
+    AZ_ENVIRONMENT: "PRD" # cambia por branch
+    CONTAINER_NAME: "webapige" #fijo
+    ENV_VARS_TO_ADD: "" ##fijo 
+    AZURE_REPOSITORY: webapige ##fijo
+    "AZURE_RESOURCE_GROUP": "EU2-BNT-GD-PROD-RSG-APPS"  # cambiar por environment
+    "AZURE_SUB_NAME": "Gestor_Documental_Produccion" # cambiar por environment
+    "AZURE_CLIENT_ID": "8c7b8e5e-91db-49d7-b969-d0ba83802a54" # cambiar por sa
+    "AZURE_CLIENT_SECRET": "a208Q~laGg-tdABluVJxqtECg4oOJpQr.uVCgcym" # cambiar por sa
+    "AZURE_TENANT_ID": "5d638bf1-7afd-4f6e-a308-2245d53ac2db" # fijo
+    
+deploy: # This job runs in the deploy stage.
+    stage: build # It only runs when *both* jobs in the test stage complete successfully.
+    image: quay.ocp.banorte.com/base/az
+    script:
+        - az version
+        - echo "Logging in to Azure..."
+
+        - az login --service-principal -u "$AZURE_CLIENT_ID" -p "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+        - echo "az account set --subscription $AZURE_SUB_NAME"
+        - az account set --subscription "$AZURE_SUB_NAME"
+        - echo "Azure login successful."
+
+        - ACR_TOKEN=$(az acr login -n "$AZURE_CONTAINER_REGISTRY_NAME" --expose-token --query accessToken --output tsv)
+        - ACR_SERVER=$(az acr show --name "$AZURE_CONTAINER_REGISTRY_NAME" --query loginServer --output tsv)
+
+        - echo "ACR Login Server obtenido:$ACR_SERVER"
+        - echo "ACR Token obtenido (parcial):${ACR_TOKEN:0:10}..." # Imprime los primeros 10 caracteres
+        - echo "ACR_SERVER=$ACR_SERVER" >> build.env
+        - echo "ACR_TOKEN=$ACR_TOKEN" >> build.env
+        
+        - podman login --tls-verify=false ${ACR_SERVER} --username 00000000-0000-0000-0000-000000000000 --password-stdin <<< "$ACR_TOKEN";
+        
+        - cp appsettings$AZ_ENVIRONMENT.Development.json appsettings.Development.json
+        - cp appsettings$AZ_ENVIRONMENT.json appsettings.json
+
+        - podman image build --pull --file "Dockerfile" --tag "webapige:latest" --label "com.microsoft.created-by=visual-studio-code" --platform "linux/amd64" --format docker .
+        - podman images
+        - podman tag   webapige:latest  $ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG
+        - podman push  $ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG
+        - echo "VERSION_TAG=$VERSION_TAG" >> build.env
+
+        - echo $CONTAINER_APP_NAME
+        - az containerapp update --name "$CONTAINER_APP_NAME" --resource-group $AZURE_RESOURCE_GROUP --min-replicas 1 --max-replicas 1
+        - az containerapp update --name "$CONTAINER_APP_NAME" --container-name "$CONTAINER_NAME"  --resource-group "$AZURE_RESOURCE_GROUP" --image "$ACR_SERVER/$AZURE_REPOSITORY:$VERSION_TAG"  --set-env-vars $ENV_VARS_TO_ADD --debug
+        - az containerapp update --name "$CONTAINER_APP_NAME" --resource-group $AZURE_RESOURCE_GROUP --min-replicas 300 --max-replicas 600
+    parallel:
+        matrix:
+            - CONTAINER_APP_NAME: ["eu2bntgdprodca-02","eu2bntgdprodca"]        
+    tags:
+        - $RUNNER_DOCKER

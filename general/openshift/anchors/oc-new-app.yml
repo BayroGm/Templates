@@ -1,0 +1,135 @@
+.importImagesStreamRemote:
+    script: |
+
+        if [[ -z "${OC_VERSION_IMAGE_STREAM}" ]]; then
+            QUAY_IMAGE_VERSION_REMOTE=$CI_REGISTRY_IMAG_QUAY;
+        else
+            QUAY_IMAGE_VERSION_REMOTE=$(echo $CI_REGISTRY_IMAG_QUAY | sed 's/<VERSION>/'$OC_VERSION_IMAGE_STREAM'/g');
+        fi;
+
+        echo -e "${INFO}Actualizar imagestream ${TXT_CLEAR}";
+        # SUPER IMPORTANTE ENTENDER ESTE PASO
+        # Es donde se carga la referencia de la imagen de quay al cluster openshift.
+        oc tag $QUAY_IMAGE_VERSION_REMOTE "$CI_PROJECT_NAME":"$OC_VERSION_IMAGE_STREAM"   2> /dev/null || echo -e "${ERROR} Error to exec, oc tag $QUAY_IMAGE_VERSION_REMOTE "$CI_PROJECT_NAME":"$OC_VERSION_IMAGE_STREAM"  ${TXT_CLEAR}";
+        
+        # Si la imagen, no es posible traerla hay que validar y mostrar el mensaje.
+        oc describe istag/$CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM 2> /dev/null || ERROR_GET_QUAY=1;
+        
+        if [ ! -z ${ERROR_GET_QUAY} ]; then
+            echo -e "${ERROR} Error al obtener tag $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM que apunta a $QUAY_IMAGE_VERSION_REMOTE ${TXT_CLEAR}";
+        fi;
+
+
+.newDeployConfig:
+    script:
+        - echo "Detail $OC_DEPLOY by $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM or $CI_REGISTRY_IMAG_QUAY";
+
+        - statusDC=$(oc get ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY -o jsonpath='{.status.availableReplicas}' 2> /dev/null || echo "empty");
+        #Validar existencia del DC
+        - echo "Cantidad de replicas disponibles=$statusDC";
+        
+        - echo "Imagen a deployar:$CI_REGISTRY_IMAG_QUAY";
+
+        - if [[ $statusDC == *"empty"* ]]; then
+        -   echo "No existe el despliegue, se procede a elimiar cualquier elemento asociado a la app";
+        -   oc delete all -l app=$OC_DEPLOY 2> /dev/null || echo "Error al eliminar todos los elementos de $OC_DEPLOY"
+        -   if [[ ${OC_DEPLOYMENT_TYPE} == *"dc"* ]]; then
+        -       oc new-app --name $OC_DEPLOY $CI_REGISTRY_IMAG_QUAY --as-deployment-config 2> /dev/null || echo -e "\e[41m REVISAR IMAGE STREAM > $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM ${TXT_CLEAR}";
+        #-      oc new-app --name $OC_DEPLOY -i=$CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM --as-deployment-config 2> /dev/null || echo -e "\e[41m REVISAR IMAGE STREAM > $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM ${TXT_CLEAR}";
+        -   else
+        -       oc new-app --name $OC_DEPLOY $CI_REGISTRY_IMAG_QUAY  2> /dev/null || echo -e "\e[41m REVISAR IMAGE STREAM > $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM ${TXT_CLEAR}";
+        #-      oc new-app --name $OC_DEPLOY -i=$CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM  2> /dev/null || echo -e "\e[41m REVISAR IMAGE STREAM > $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM ${TXT_CLEAR}";
+        -   fi;
+        - else 
+
+        -    echo "Actualizar imagen del $OC_DEPLOYMENT_TYPE para el $OC_DEPLOY";
+        -    !reference [.importImagesStreamRemote, script]  
+            
+        # Las imagenes, tiene por defecto CI_PROJECT_NAME este no se cambia, solo se puede cambiar el OC_DEPLOY (Nombre del DeploymentConfig)
+        -    oc get is | grep $CI_PROJECT_NAME | awk '{print "echo tags:"$3 }' | bash 
+        
+        -    oc set triggers ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY --remove-all        
+        #    El OC_DEPLOY puede cambiarse en gitlab, pero el container va tomar el nombre del imagestream.
+        -    OC_CONTAINER_PRINCIPAL=$(oc get ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY -o jsonpath='{.spec.template.spec.containers[0].name}');
+        -    oc set triggers ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY --from-image=$CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM -c $OC_CONTAINER_PRINCIPAL  2> /dev/null || echo -e "Imagen asignada con nombre del deploy";
+        #-    oc set triggers ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY --from-image=$CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM -c $OC_DEPLOY   2> /dev/null || echo -e "Imagen no fue posible asignadrla con la taxonomia";
+        -    oc set triggers ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY --auto 
+        - fi;
+
+        # Esperar el despliegue, no funciona por las cuotas
+        #- oc rollout status ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY 2> /dev/null || echo "Error en replica controller o set"
+
+        #  Por culpa de la taxonomia se pueden generar rutas no validas, generando un problema, por eso lo dejamos parametrizable
+        #  Se cancela expose ...oc expose service/$OC_DEPLOY --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${WARNING} Service expose...${TXT_CLEAR}"
+        #  oc get routes $OC_DEPLOY --namespace $OC_NAMESPACE 2> /dev/null || (oc create route edge --service=$OC_DEPLOY 2> /dev/null || echo -e "${ERROR} No existe el service${TXT_CLEAR}")
+        #  oc get ingresscontroller default -n openshift-ingress-operator -o jsonpath='{.status.domain}' (NO VISIBLE POR TODOS)
+        
+        - CLUSTER_BASE_URL=$(oc whoami --show-server | awk -F / '{print $3}' | awk -F ':' '{print $1}')
+        - CLUSTER_BASE_APPS_URL=$(echo $CLUSTER_BASE_URL | sed  's/api/apps/g');
+        - TLS_ROUTE=$(oc get routes $OC_DEPLOY -o jsonpath='{.spec.tls}' --namespace $OC_NAMESPACE 2> /dev/null || echo "empty")
+        - if [[ $TLS_ROUTE == *"empty"* ]]; then
+        -   echo -e "${WARNING} The route is empty termination TLS edge ${TXT_CLEAR} ";
+        -   oc delete route $OC_DEPLOY --namespace $OC_NAMESPACE 2> /dev/null || echo "Se generara la url nueva";
+        - |
+            
+            if [[ -n $NO_EXPOSE_ROUTE  ]]; then 
+                echo "La ruta no se expone";
+            else
+                
+                if [[ -n "$CLUSTERS_QA_PRE_1" && -n "$CLUSTERS_QA_PRE_2" && "$CI_COMMIT_BRANCH" == "qa" ]];then 
+                    ENVMENT_MIN=$( echo $ENVMENT | sed 'y/ABCDEFGHIJKLMNOPQRSTUVWXYZ_/abcdefghijklmnopqrstuvwxyz-/')
+                    oc create route edge --service=$OC_DEPLOY --hostname=$OC_DEPLOY-${ENVMENT_MIN}.$CLUSTER_BASE_APPS_URL --namespace $OC_NAMESPACE || echo -e "${ERROR}Error al crear route, recomendación validar existencia del service${TXT_CLEAR}";
+                    echo "Se crea la ruta en esquema de doble namespace";
+                else
+                    oc create route edge --service=$OC_DEPLOY --hostname=$OC_DEPLOY.$CLUSTER_BASE_APPS_URL --namespace $OC_NAMESPACE || echo -e "${ERROR}Error al crear route, recomendación validar existencia del service${TXT_CLEAR}";
+                    echo "Se crea la ruta en esquema tradicional";
+                fi;
+                
+            fi;
+        - else 
+        -   echo "with route tls edge";
+        - fi;
+        # OC_DEPLOYMENT_TYPE
+        - oc scale ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY_NAME --replicas=1 ;
+        - echo "OC DEPLOY COMPLETE.."
+
+.oc-new-app:
+    script:
+    
+        # Only version
+        # - if [[ -z ${LAST_VERSION} || -z ${PREV_VERSION} ]];  then
+        - echo -e "\e[0Ksection_start:`date +%s`:openshift_newapp[collapsed=true]\r\e[0KINIT NEW-APP";
+
+        - if [[ -z ${OC_BLUE_GREEN} ]]; then
+        - OC_DEPLOY="$OC_DEPLOY_NAME";
+        - OC_VERSION_IMAGE_STREAM=$(echo "$CI_REGISTRY_IMAG_QUAY" | cut -d ':' -f 2);
+        - !reference [.newDeployConfig, script]
+
+        - else
+        
+        - echo "OC_BLUE_GREEN=$OC_BLUE_GREEN";
+        - echo -e "Multiple version  ${INFO} BLUE ${TXT_CLEAR} - ${SUCCESS} GREEN ${TXT_CLEAR} Strategy is  support,The deploy of the blue must be generated and exposed in a route, after the green, then take the most current one to leave it as the general route if the general configuration does not exist, it is generated."
+        - INITIAL_ROUTE=$(oc get route "$OC_DEPLOY_NAME"  -o jsonpath='{.spec.to.name}' --namespace $OC_NAMESPACE 2> /dev/null || echo "" );
+        - if [ -z ${INITIAL_ROUTE} ];  then # ¿Exise route general?
+        -       echo -e "${WARNING} TODO Generate route principal for blue green";
+        - else 
+        -       echo "The route principal, service > '$INITIAL_ROUTE' ";
+        - fi;
+
+        # BLUE 
+        - OC_DEPLOY="$OC_DEPLOY_NAME-blue";
+        - echo "${INFO} Deploy Blue ${TXT_CLEAR}";
+        - OC_VERSION_IMAGE_STREAM="blue-${PREV_VERSION}";
+        - !reference [.newDeployConfig, script]  # Deployar Blue
+
+        # GREEN 
+        - OC_DEPLOY="$OC_DEPLOY_NAME-green";
+        - echo "${INFO} Deploy Green ${TXT_CLEAR}";
+        - OC_VERSION_IMAGE_STREAM="green-${LAST_VERSION}";
+        - !reference [.newDeployConfig, script] #Deployar Green
+
+        # Asignar URL a Green
+        -       oc patch route/$OC_DEPLOY_NAME -p "{\"spec\":{\"to\":{\"name\":\"${OC_DEPLOY}\"}}}" --namespace $OC_NAMESPACE;
+        - fi;
+
+        - echo -e "\e[0Ksection_end:`date +%s`:openshift_newapp\r\e[0K"

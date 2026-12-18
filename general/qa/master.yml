@@ -1,0 +1,51 @@
+# Agregar metricas personalizadas.
+# https://docs.gitlab.com/ee/ci/testing/metrics_reports.html
+#https://docs.gitlab.com/ee/ci/testing/code_quality.html
+
+# include:
+  # - template: Code-Quality.gitlab-ci.yml
+  # - template: Verify/Browser-Performance.gitlab-ci.yml
+
+# services:
+#   - name: 'docker:20.10.12-dind'
+#     command: ['--tls=false', '--host=tcp://0.0.0.0:2375']
+
+# code_quality:
+#   stage: test
+#   allow_failure: true
+#   services: 
+#     # - docker:stable-dind
+#   image: docker:stable
+#   variables:
+#     REPORT_FORMAT: html
+#     CODE_QUALITY_IMAGE: "quay-poc-registry-quay-quayio.apps.dev.ocp.banorte.com/gitlab/codequality:latest"
+#   script:
+#     - setup_docker
+#     - code_quality
+#   artifacts:
+#     paths: [gl-code-quality-report.html]
+#   tags:
+#     - "$RUNNER_DOCKER"
+#   rules:
+#     - !reference [.rules-development, rules-manual]
+#     - !reference [.rules-feature, rules-manual]
+    # - !reference [.rules-development, rules-mr]
+
+# browser_performance:
+#   stage: .post
+#   variables:
+#     URL: https://example.com
+#     DEGRADATION_THRESHOLD: 5
+#   interruptible: true
+#   rules:
+#     - !reference [.rules-staging, rules] 
+#   allow_failure: true
+#   tags:
+#     - "$RUNNER_DOCKER"
+
+# Preparar funciones, para todos los scripts...
+.funciones_generales: &funciones_generales |
+  export SP_VERSION=$(echo "$CI_SERVER_VERSION" | sed 's/^\([0-9]*\)\.\([0-9]*\).*/\1-\2-stable/')
+
+before_script:
+  - *funciones_generales

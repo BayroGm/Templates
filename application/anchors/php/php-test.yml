@@ -1,0 +1,24 @@
+.unit-test-php:
+  image: registry.access.redhat.com/ubi8/php-$BUILD_IMAGE_VERSION:latest
+  variables:
+    GIT_STRATEGY: clone
+    CI: "false"
+    BUILD_IMAGE_VERSION: 74
+  stage: build
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  script:
+    - composer test 
+  artifacts:
+    reports:
+      dotenv: build.env
+    expire_in: never
+    paths:
+      - www/
+
+.unit-test-php-composer:
+  extends: .unit-test-php
+

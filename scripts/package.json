@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "ajax-request": "^1.2.3",
+    "axios": "^1.7.9",
+    "js-file-download": "^0.4.12"
+  }
+}

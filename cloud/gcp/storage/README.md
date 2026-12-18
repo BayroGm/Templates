@@ -1,0 +1,1 @@
+# Subcarpeta enfocada para scripts de servicios de nube que almacenan datos

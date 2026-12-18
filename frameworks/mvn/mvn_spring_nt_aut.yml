@@ -1,0 +1,25 @@
+stages:
+  - trigger
+  - build
+  - test
+  - deploy
+
+variables:
+  OC_RUNTIME: spring
+
+  # Variable para Framework de desarrollo
+  TEC_BUILD: mvn-spring-nt
+
+  # Variables para escaneos
+  APPLY_SAST_SCA: "true"
+  APPLY_SECRETS: "true"
+  APPLY_CONTAINER: "true"
+  APPLY_DAST: "true"
+
+  # Variables para CI
+  APPLY_UNIT_TEST: "false"
+  APPLY_DEPLOY_ARTIFACTS: "false"
+  
+include:
+  - local: /general/quay/credentials.yml
+  - local: /frameworks/framework_base.yml

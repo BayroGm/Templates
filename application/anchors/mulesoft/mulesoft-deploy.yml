@@ -1,0 +1,135 @@
+
+
+.check-cloudhub:
+  image: alpine:latest
+  stage: test
+  before_script:
+    - apk add --no-cache curl jq
+  script:
+    - echo $MULE_CLIENT_ID
+    - echo $MULE_CLIENT_SECRET
+        
+    - |
+      # TOKEN=$(curl -s -X POST \
+      #   https://anypoint.mulesoft.com/accounts/api/v2/oauth2/token \
+      #   -H "Content-Type: application/json" \
+      #   -d '{
+      #     "client_id":"d791cc0ac1ac42fe93b05204cb5952c6",
+      #     "client_secret":"6cd5235F1Ea8466398f57Cd33b21957E",
+      #     "grant_type":"client_credentials"
+      #   }' | jq -r '.access_token')
+
+      echo "TOKEN=$TOKEN"
+
+      echo "Consultando Runtime Manager..."
+
+     
+      # curl -s -o /dev/null -w "%{http_code}\n" \
+      #   -H "Authorization: Bearer $TOKEN" \
+      #   -H "X-ANYPNT-ORG-ID: 8d1eed91-51a4-4fac-8816-42d4857f7f48" \
+      #   -H "X-ANYPNT-ENV-ID: eb90a14c-ae5c-429f-abef-725097c3c9e2" \
+      #   https://anypoint.mulesoft.com/cloudhub/api/v2/applications
+
+.deploy-cloudhub:
+  image: maven:3.9-eclipse-temurin-17
+  stage: deploy
+  when: always
+  paths:
+    - mvn-debug.log
+  needs: 
+    - job: envs-vars       
+      artifacts: true       
+      optional: true 
+    - job: build      
+      artifacts: true       
+      optional: true 
+    - job: prepare  
+      artifacts: true 
+      optional: true 
+
+  script:
+    - |
+        # 1. Validar la rama
+        if [ "$CI_COMMIT_BRANCH" = "dev" ]; then
+          MULE_ENV="Dev"
+        elif [ "$CI_COMMIT_BRANCH" = "qa" ]; then
+          MULE_ENV="QA"
+        elif [ "$CI_COMMIT_BRANCH" = "main" ]; then
+          MULE_ENV="Main"
+        else
+          echo "La rama $CI_COMMIT_BRANCH no está configurada para despliegue."
+          exit 1
+        fi
+
+        # 2. Seleccionar el XML y el perfil del ambiente
+        MAVEN_PROFILE="$CI_COMMIT_BRANCH"
+        ENV_CONFIG="$CI_PROJECT_DIR/config/environments/${MAVEN_PROFILE}.xml"
+
+        if [ ! -f "$ENV_CONFIG" ]; then
+          echo "ERROR: No existe el archivo de ambiente: $ENV_CONFIG"
+          exit 1
+        fi
+
+        # 3. Validar el settings indispensable para Nexus
+        if [ -z "${SETTINGS:-}" ]; then
+          echo "ERROR: La variable SETTINGS no está definida."
+          exit 1
+        fi
+
+        if [ ! -f "$SETTINGS" ]; then
+          echo "ERROR: SETTINGS no apunta a un archivo existente."
+          exit 1
+        fi
+
+        # El XML usa ${env.CI_DEPLOY_DEFAULT} como nombre de aplicación
+        if [ -z "${CI_DEPLOY_DEFAULT:-}" ]; then
+          echo "ERROR: La variable CI_DEPLOY_DEFAULT no está definida."
+          exit 1
+        fi
+
+        echo "Deployando a ambiente: $MULE_ENV"
+        echo "Perfil Maven: $MAVEN_PROFILE"
+        echo "Archivo de ambiente: $ENV_CONFIG"
+        echo "Settings de Nexus: configurado"
+
+        # 4. Validar que Maven obtiene el ambiente desde el XML
+        echo "===== AMBIENTE LEÍDO POR MAVEN ====="
+
+        mvn -B --no-transfer-progress \
+          -gs "$ENV_CONFIG" \
+          -s "$SETTINGS" \
+          -P"$MAVEN_PROFILE" \
+          help:evaluate \
+          -Dexpression=environment \
+          -q \
+          -DforceStdout || exit 1
+
+        echo ""
+
+        # 5. Construir y publicar usando el perfil seleccionado
+        mvn clean deploy \
+          -gs "$ENV_CONFIG" \
+          -s "$SETTINGS" \
+          -P"$MAVEN_PROFILE" \
+          -DskipMunitTests \
+          -Dmule.key=mulesoft || exit 1
+
+        echo "paso despues de mvn clean deploy en $MULE_ENV"
+
+        # 6. Desplegar usando los valores del XML
+        echo "===== DESPLIEGUE ====="
+        echo "Perfil: $MAVEN_PROFILE"
+        echo "Configuración: $ENV_CONFIG"
+        echo "Aplicación: $CI_DEPLOY_DEFAULT"
+        echo "====================="
+
+        mvn mule:deploy -e -B --no-transfer-progress \
+          -DmuleDeploy \
+          -gs "$ENV_CONFIG" \
+          -s "$SETTINGS" \
+          -P"$MAVEN_PROFILE" \
+          -Dmule.key=victor1234567890 \
+          -Dclient.id="$MULE_CLIENT_ID" \
+          -Dclient.secret="$MULE_CLIENT_SECRET" || exit 1
+
+        echo "paso despues de mvn mule:deploy en $MULE_ENV"

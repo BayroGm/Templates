@@ -1,0 +1,213 @@
+.upload-bucket-cs:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcloud-sdk:alpine
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  script:
+
+    # - |
+    #   # Subir todos los archivos de la carpeta
+    #   if [[ $TYPE_OF_COPY == "all-files" ]]; then
+    #       # Opción para subir todos los archivos
+    #       echo "Subiendo todos los archivos de $STORAGE_DIR_LOCAL a $STORAGE_DIR_GCP"
+    #       gsutil -m cp -r "$STORAGE_DIR_LOCAL/*" "$STORAGE_DIR_GCP"
+    #       if [ $? -eq 0 ]; then
+    #           echo "Subida de todos los archivos exitosa."
+    #       else
+    #           echo "Error al subir todos los archivos."
+    #       fi
+    #   elif [[ $TYPE_OF_COPY == "extension" ]]; then
+    #       # Convertir las extensiones de la variable a un array
+    #       IFS=',' read -r -a EXTENSIONS_ARRAY <<< "$EXTENSIONS"
+
+    #       # Subir archivos con extensiones específicas
+    #       for extension in "${EXTENSIONS_ARRAY[@]}"; do
+    #           echo "Subiendo archivos con extensión $extension de $STORAGE_DIR_LOCAL a $STORAGE_DIR_GCP"
+    #           gsutil -m cp -r "$STORAGE_DIR_LOCAL/$extension" "$STORAGE_DIR_GCP"
+    #           if [ $? -eq 0 ]; then
+    #               echo "Subida de archivos con extensión $extension exitosa."
+    #           else
+    #               echo "Error al subir archivos con extensión $extension."
+    #           fi
+    #       done
+
+    #   elif [[ $TYPE_OF_COPY = "file" ]]; then
+    #       # Subir archivo específico si se ha definido
+    #       echo "Subiendo archivo específico: $STORAGE_DIR_LOCAL a $STORAGE_DIR_GCP"
+    #       gsutil cp $STORAGE_DIR_LOCAL $STORAGE_DIR_GCP
+    #       if [ $? -eq 0 ]; then
+    #           echo "Subida exitosa del archivo específico."
+    #       else
+    #           echo "Error al subir el archivo específico."
+    #       fi
+    #   fi
+
+    #   echo "Listar bucket GCP"
+    #   gsutil ls -l "$STORAGE_DIR_GCP"
+
+
+
+    - |
+        echo "=== Configuración ==="
+        echo "TYPE_OF_COPY: ${TYPE_OF_COPY:-}"
+        echo "STORAGE_DIR_LOCAL: ${STORAGE_DIR_LOCAL:-}"
+        echo "STORAGE_DIR_GCP: ${STORAGE_DIR_GCP:-}"
+        echo "EXTENSIONS: ${EXTENSIONS:-<no definido>}"
+        echo "DRY_RUN: ${DRY_RUN:-false}  # true para verificar sin aplicar cambios"
+
+        # Validaciones básicas
+        if [[ -z "${TYPE_OF_COPY:-}" || -z "${STORAGE_DIR_GCP:-}" ]]; then
+            echo "ERROR: TYPE_OF_COPY y STORAGE_DIR_GCP son obligatorios." >&2
+            exit 1
+        fi
+
+        DRY_FLAG=""
+        if [[ "${DRY_RUN:-false}" == "true" ]]; then
+            DRY_FLAG="-n"  # dry-run
+            echo "Modo verificación activado (dry-run). No se aplicarán cambios."
+        fi
+
+        if [[ "${TYPE_OF_COPY}" == "all-files" ]]; then
+            # Replicar toda la carpeta (mirror)
+            if [[ -z "${STORAGE_DIR_LOCAL:-}" ]]; then
+                echo "ERROR: STORAGE_DIR_LOCAL es obligatorio para all-files." >&2
+                exit 1
+            fi
+            echo "Replicando TODO el contenido de '${STORAGE_DIR_LOCAL}' -> '${STORAGE_DIR_GCP}'"
+            # -m paralelo, -r recursivo, -d borra en destino lo que no existe en origen, -c checksum
+            gsutil -m rsync -r -d -c ${DRY_FLAG} "${STORAGE_DIR_LOCAL}" "${STORAGE_DIR_GCP}"
+            echo "Replicación completa."
+
+
+        elif [[ "${TYPE_OF_COPY}" == "extension" ]]; then
+            # Replicar sólo archivos con extensiones específicas.
+            # Aproximación: construir un directorio temporal con sólo los archivos deseados y rsync contra él.
+            if [[ -z "${STORAGE_DIR_LOCAL:-}" || -z "${EXTENSIONS:-}" ]]; then
+                echo "ERROR: STORAGE_DIR_LOCAL y EXTENSIONS son obligatorios para extension." >&2
+                exit 1
+            fi
+
+            # Validar y normalizar ruta origen
+            if [[ ! -d "${STORAGE_DIR_LOCAL}" ]]; then
+                echo "ERROR: STORAGE_DIR_LOCAL '${STORAGE_DIR_LOCAL}' no existe." >&2
+                exit 1
+            fi
+            SRC_DIR="$(cd "${STORAGE_DIR_LOCAL}" && pwd)"
+
+            IFS=',' read -r -a EXTENSIONS_ARRAY <<< "${EXTENSIONS}"
+            TMP_DIR="$(mktemp -d)"
+            echo "Creando carpeta temporal: ${TMP_DIR}"
+
+            # Copiar (sin subir) al TMP_DIR sólo los archivos con las extensiones deseadas, preservando estructura
+            # Ejemplo de extensiones: .json,.csv,.parquet  (puedes pasar sin punto: json,csv)
+            shopt -s globstar nullglob
+            for ext in "${EXTENSIONS_ARRAY[@]}"; do
+                # normalizar extensión para aceptar 'json' o '.json'
+                norm="${ext#.}"
+                echo "Filtrando extensión: .${norm}"
+
+                # copiar manteniendo rutas
+                # rsync local-lado (nota: esto es copiar dentro del runner, no a GCP)
+                # Usamos find para seleccionar y cp --parents para preservar estructura
+                while IFS= read -r -d '' f; do
+
+                # Crear estructura en TMP_DIR y copiar archivo
+                rel="${f#${SRC_DIR}/}"
+                dest="${TMP_DIR}/${rel}"
+                mkdir -p "$(dirname "${dest}")"
+                cp -p "${f}" "${dest}"
+                done < <(find "${SRC_DIR}" -type f -name "*.${norm}" -print0)
+            done
+
+            echo "Replicando SOLO extensiones [${EXTENSIONS}] de '${SRC_DIR}' -> '${STORAGE_DIR_GCP}'"
+            # SUGERENCIA: quita -d si NO quieres borrar en destino
+            gsutil -m rsync -r -c ${DRY_FLAG} "${TMP_DIR}" "${STORAGE_DIR_GCP}"
+
+            echo "Limpieza de temporales"
+            rm -rf "${TMP_DIR}"
+            echo "Replicación"
+
+
+
+
+        # elif [[ "${TYPE_OF_COPY}" == "extension" ]]; then
+        #     # Replicar sólo archivos con extensiones específicas.
+        #     # Aproximación: construir un directorio temporal con sólo los archivos deseados y rsync contra él.
+        #     if [[ -z "${STORAGE_DIR_LOCAL:-}" || -z "${EXTENSIONS:-}" ]]; then
+        #         echo "ERROR: STORAGE_DIR_LOCAL y EXTENSIONS son obligatorios para extension." >&2
+        #         exit 1
+        #     fi
+
+        #     IFS=',' read -r -a EXTENSIONS_ARRAY <<< "${EXTENSIONS}"
+        #     TMP_DIR="$(mktemp -d)"
+        #     echo "Creando carpeta temporal: ${TMP_DIR}"
+
+        #     # Copiar (sin subir) al TMP_DIR sólo los archivos con las extensiones deseadas, preservando estructura
+        #     # Ejemplo de extensiones: .json,.csv,.parquet  (puedes pasar sin punto: json,csv)
+        #     shopt -s globstar nullglob
+        #     for ext in "${EXTENSIONS_ARRAY[@]}"; do
+        #         # normalizar extensión para aceptar 'json' o '.json'
+        #         norm="${ext#.}"
+        #         echo "Filtrando extensión: .${norm}"
+        #         # copiar manteniendo rutas
+        #         # rsync local-lado (nota: esto es copiar dentro del runner, no a GCP)
+        #         # Usamos find para seleccionar y cp --parents para preservar estructura
+        #         while IFS= read -r -d '' f; do
+        #         # Crear estructura en TMP_DIR y copiar archivo
+        #         dest="${TMP_DIR}/$(realpath --relative-to="${STORAGE_DIR_LOCAL}" "${f}")"
+        #         mkdir -p "$(dirname "${dest}")"
+        #         cp -p "${f}" "${dest}"
+        #         done < <(find "${STORAGE_DIR_LOCAL}" -type f \( -name "*.${norm}" \) -print0)
+        #     done
+
+        #     echo "Replicando SOLO extensiones [${EXTENSIONS}] de '${STORAGE_DIR_LOCAL}' -> '${STORAGE_DIR_GCP}'"
+        #     # Ahora hacemos mirror del TMP_DIR (que contiene solo los archivos permitidos) al bucket/prefijo
+        #     # Esto borrará en GCP los archivos que no estén en TMP_DIR (es decir, los que no cumplen extensión o ya no existen)
+        #     gsutil -m rsync -r -d -c ${DRY_FLAG} "${TMP_DIR}" "${STORAGE_DIR_GCP}"
+
+        #     echo "Limpieza de temporales"
+        #     rm -rf "${TMP_DIR}"
+        #     echo "Replicación por extensión completa."
+
+        elif [[ "${TYPE_OF_COPY}" == "file" ]]; then
+            # Subir/actualizar un archivo específico
+            if [[ -z "${STORAGE_DIR_LOCAL:-}" ]]; then
+                echo "ERROR: STORAGE_DIR_LOCAL debe apuntar al archivo local a subir." >&2
+                exit 1
+            fi
+            echo "Subiendo archivo específico '${STORAGE_DIR_LOCAL}' -> '${STORAGE_DIR_GCP}'"
+            gsutil ${DRY_FLAG} cp "${STORAGE_DIR_LOCAL}" "${STORAGE_DIR_GCP}"
+            echo "Subida de archivo específico completada."
+
+        else
+            echo "ERROR: TYPE_OF_COPY no reconocido: ${TYPE_OF_COPY}" >&2
+            exit 1
+        fi
+
+        echo "Listado del destino:"
+        gsutil ls -l "${STORAGE_DIR_GCP}" || true
+
+
+  rules:
+    - changes:
+        - $STORAGE_DIR_LOCAL/**/*  
+  # rules:
+  #   - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+
+
+
+
+
+

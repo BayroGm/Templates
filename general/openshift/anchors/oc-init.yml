@@ -1,0 +1,64 @@
+# Desde aqui inicia la estrategía de despliegue.
+# https://docs.openshift.com/container-platform/4.8/applications/deployments/route-based-deployment-strategies.html#deployments-graceful-termination_route-based-deployment-strategies
+# Blue Green son 2 servicios para una ruta.
+# Blue version estable, Green version nueva 
+
+# La primer imagen o latest es del openshift
+# La segunda imagen es el remote de quay
+# La tercer imagen es el remote gitlab
+include:  
+  - local: '/general/quay/credentials.yml'
+
+# TODO Eliminar despues de Junio 2024
+# .configuredSecretsPull:
+#   script: |
+    
+    # oc delete secret quay-registry  2> /dev/null || echo -e " Error al eliminar secret pull image" ;
+    # oc create secret docker-registry quay-registry --docker-server=$QUAY_REGISTRY --docker-username=$QUAY_USER --docker-password=${QUAY_PASS} --namespace $OC_NAMESPACE 2> /dev/null || echo -e " Error crear secret pull image" ;
+    # oc secrets link default quay-registry --for=pull --namespace $OC_NAMESPACE  2> /dev/null || echo -e " Error al asociar secret pull image" ;
+    
+.colors:
+  script: 
+    - ERROR="\e[91m" && INFO="\e[34m" && SUCCESS="\e[92m" && WARNING="\e[93m" && TXT_CLEAR="\e[0m" && BOLD="\e[1;4m";
+
+.initMessage:
+  script: |
+
+    echo -e " ${WARNING} NEW APP DeploymentConfig = $OC_DEPLOY_NAME -  APP OPENSHIFT by imagestream $CI_PROJECT_NAME ${TXT_CLEAR} ";
+    echo -e "INIT NEW APP... ${BOLD} $OC_DEPLOY_NAME ${TXT_CLEAR} ...";
+    echo -e "==========  Version´s  ==========="
+    echo -e "${INFO}Version PREV= ${BOLD}${PREV_VERSION}  (Blue)   ${TXT_CLEAR} "
+    echo -e "${SUCCESS}Version NEW= ${BOLD}${LAST_VERSION}  (Green)   ${TXT_CLEAR}  "
+    echo -e "================"
+
+.importImagesStreamRemote:
+  script: |
+
+    if [[ -z "${OC_VERSION_IMAGE_STREAM}" ]]; then
+      QUAY_IMAGE_VERSION_REMOTE=$CI_REGISTRY_IMAG_QUAY;
+    else
+      QUAY_IMAGE_VERSION_REMOTE=$(echo $CI_REGISTRY_IMAG_QUAY | sed 's/<VERSION>/'$OC_VERSION_IMAGE_STREAM'/g');
+    fi;
+
+    echo -e "${INFO}Actualizar imagestream ${TXT_CLEAR}";
+    # SUPER IMPORTANTE ENTENDER ESTE PASO
+    # Es donde se carga la referencia de la imagen de quay al cluster openshift.
+    oc tag $QUAY_IMAGE_VERSION_REMOTE "$CI_PROJECT_NAME":"$OC_VERSION_IMAGE_STREAM"   2> /dev/null || echo -e "${ERROR} Error to exec, oc tag $QUAY_IMAGE_VERSION_REMOTE "$CI_PROJECT_NAME":"$OC_VERSION_IMAGE_STREAM"  ${TXT_CLEAR}";
+    
+    # Si la imagen, no es posible traerla hay que validar y mostrar el mensaje.
+    oc describe istag/$CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM 2> /dev/null || ERROR_GET_QUAY=1;
+    if [ ! -z ${ERROR_GET_QUAY} ]; then
+      echo -e "${ERROR} Error al obtener tag $CI_PROJECT_NAME:$OC_VERSION_IMAGE_STREAM que apunta a $QUAY_IMAGE_VERSION_REMOTE ${TXT_CLEAR}";
+    fi;
+
+.oc-init:
+  script: 
+
+    - echo -e "\e[0Ksection_start:`date +%s`:init_openshift[collapsed=true]\r\e[0KINIT PULL IMAGE";
+    
+    # TODO Eliminar el 1 de Junio 2024 - !reference [.configuredSecretsPull, script]
+    - !reference [.colors, script]
+    - !reference [.initMessage, script]
+
+    - echo -e "\e[0Ksection_end:`date +%s`:init_openshift\r\e[0K"
+    

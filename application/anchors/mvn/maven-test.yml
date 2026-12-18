@@ -1,0 +1,245 @@
+.unit-test-mvn-quarkus:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:
+    - |
+      [ "${APPLY_UNIT_TEST}" = "true" ] || exit 0
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+    - java -version
+    - pwd     
+    - ls -lstrah
+  script: 
+    - echo $JAVA_HOME
+    - | 
+      if [ -f ./mvnw ]; then
+        ./mvnw test verify
+      else
+        mvn test verify
+      fi
+    - echo "Success Test Verify!! "  
+  after_script: | 
+    echo "Success test!!"
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch 
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/maven:3.8-openjdk-${BUILD_IMAGE_VERSION}-slim
+  artifacts:
+    expose_as: 'code coverage'
+    when: always
+    paths:
+      # - target/**/*.xml
+      - target/
+    reports:
+      junit:
+        - target/surefire-reports/TEST-*.xml
+        - target/failsafe-reports/TEST-*.xml
+        - target/jacoco-report/*.xml
+  needs:
+    - job: prepare
+      optional: false
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true
+  allow_failure: false
+
+
+.unit-test-mvn-quarkus-nt:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+    - java -version
+    - pwd     
+    - ls -lstrah
+  script: 
+    - echo $JAVA_HOME
+    - | 
+      if [ -f ./mvnw ]; then
+        ./mvnw test verify
+      else
+        mvn test verify
+      fi
+    - echo "Success Test Verify!! "  
+  after_script: | 
+    echo "Success test!!"
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch 
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/mandrel:jdk17
+  artifacts:
+    expose_as: 'code coverage'
+    when: always
+    paths:
+      # - target/**/*.xml
+      - target/
+    reports:
+      junit:
+        - target/surefire-reports/TEST-*.xml
+        - target/failsafe-reports/TEST-*.xml
+        - target/jacoco-report/*.xml
+  needs:
+    - job: prepare
+      optional: false
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true
+  allow_failure: false
+
+.unit-test-mvn-java:
+  stage: build
+  image: $BUILD_IMAGE
+  before_script:
+    - pwd
+    - |
+      if [ -z ${SETTINGS} ]; then
+        echo "SETTINGS variable missing"
+      else
+        [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+      fi;
+
+    - |
+      if [ -z ${MAVEN_SETTINGS_XML} ]; then
+          echo "MAVEN_SETTINGS_XML variable missing"
+      else
+          echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+      fi
+
+      
+    - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    - cat ~/.m2/settings.xml || echo "settings empty";
+    - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+    - java -version
+    - pwd     
+    - ls -lstrah
+  script: 
+    - echo $JAVA_HOME
+    # - export JAVA_HOME="/usr/local/openjdk-11"
+    - echo $JAVA_HOME
+    - mvn test verify
+    - echo "Success Test Verify!! "  
+  after_script: | 
+    echo "Success test!!"
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch 
+    BUILD_IMAGE_VERSION: 17
+    BUILD_IMAGE: quay.ocp.banorte.com/base/cicd/maven:3.8-openjdk-${BUILD_IMAGE_VERSION}-slim
+  artifacts:
+    expose_as: 'code coverage'
+    when: always
+    paths:
+      # - target/**/*.xml
+      - config/
+      - PropertiesFiles/
+    reports:
+      junit:
+        - target/surefire-reports/TEST-*.xml
+        - target/failsafe-reports/TEST-*.xml
+        - target/jacoco-report/*.xml
+  needs:
+    - job: prepare
+      optional: false
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true
+  allow_failure: false
+
+.unit-test-mvn-spring-nt:
+  stage: build
+  image: quay.ocp.banorte.com/base/cicd/mandrel:jdk17
+  before_script:
+    # - pwd
+    # - |
+    #   if [ -z ${SETTINGS} ]; then
+    #     echo "SETTINGS variable missing"
+    #   else
+    #     [ -d ~/.m2 ] || mkdir -p ~/.m2  && cat "$SETTINGS" > ~/.m2/settings.xml 
+    #   fi;
+
+    # - |
+    #   if [ -z ${MAVEN_SETTINGS_XML} ]; then
+    #       echo "MAVEN_SETTINGS_XML variable missing"
+    #   else
+    #       echo "$MAVEN_SETTINGS_XML" > ~/.m2/settings.xml 
+    #   fi
+
+      
+    # - echo -e "\e[0Ksection_start:$(date +%s):show_settings[collapsed=true]\r\e[0K Content settings.xml "
+    # - cat ~/.m2/settings.xml || echo "settings empty";
+    # - echo -e "\e[0Ksection_end:$(date +%s):show_settings\r\e[0K"
+
+    # - java -version
+    # - pwd     
+    # - ls -lstrah
+  script: 
+      - echo "Pendiente"
+    # - echo $JAVA_HOME
+    # # - export JAVA_HOME="/usr/local/openjdk-11"
+    # - echo $JAVA_HOME
+    # - mvn test verify
+    # - echo "Success Test Verify!! "  
+  after_script: | 
+    echo "Success test!!"
+  variables:
+    MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+    GIT_STRATEGY: fetch 
+    BUILD_IMAGE_VERSION: 17
+  artifacts:
+    expose_as: 'code coverage'
+    when: always
+    paths:
+      # - target/**/*.xml
+      - target/
+    reports:
+      junit:
+        - target/surefire-reports/TEST-*.xml
+        - target/failsafe-reports/TEST-*.xml
+        - target/jacoco-report/*.xml
+  needs:
+    - job: prepare
+      optional: false
+  tags:
+    - $RUNNER_DOCKER
+  interruptible: true
+  allow_failure: false

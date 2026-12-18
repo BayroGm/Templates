@@ -1,0 +1,77 @@
+prepare-merge-request:
+  stage: build
+  script:
+  - FINALIZADO_COMMIT_FILE="false"
+  - |
+    echo "Buscando MR existente..."
+    curl -k --header "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+      "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests?source_branch=golden-image-refresh&target_branch=main&state=opened"
+    # Buscar si ya existe MR abierto
+      MR_ID=$(curl -s -k --header "PRIVATE-TOKEN:$ACCESS_TOKEN" \
+      "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests?source_branch=golden-image-refresh&target_branch=main&state=opened" \
+      | jq '.[0].iid')
+
+     echo "MR encontrado $MR_ID"
+
+    # Si no existe, crearlo
+      if [ "$MR_ID" = "null" ] || [ -z "$MR_ID" ]; then
+        echo "Creando MR..."
+        RESPONSE=$(curl -s -k -X  POST \
+          --header "PRIVATE-TOKEN: $ACCESS_TOKEN" -k \
+          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests" \
+          --data "source_branch=golden-image-refresh" \
+          --data "target_branch=main" \
+          --data "title=Auto MR golden-image-refresh" \
+          --data "remove_source_branch=true")
+
+        MR_ID=$(echo $RESPONSE | jq '.iid')
+      fi
+
+      echo "MR ID final $MR_ID"
+
+    # Aprobar el MR automáticamente
+    echo "Aprobando MR..."
+      curl -k -s -X  POST \
+        --header "PRIVATE-TOKEN: $ACCESS_TOKEN" \
+        "$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests/$MR_ID/approve"
+
+    # COMMIT STAGE
+    
+    echo "🔍 Validando último commit..."
+    echo "$CI_API_V4_URL/projects/$CI_PROJECT_ID/repository/commits?ref_name=$CI_COMMIT_BRANCH&per_page=1"
+    # 1. Obtener último commit de la rama
+    LAST_COMMIT_MSG=$(curl --silent --header "PRIVATE-TOKEN: $ACCESS_TOKEN" -k \
+    "$CI_API_V4_URL/projects/$CI_PROJECT_ID/repository/commits?ref_name=$CI_COMMIT_BRANCH&per_page=1" \
+    | jq -r '.[0].title')
+    
+    # 2. Validar si ya se hizo
+    if [[ "$LAST_COMMIT_MSG" == "GOLDEN-IMAGE-REFRESH" ]]; then
+      echo "✅ Ya existe commit GOLDEN-IMAGE-REFRESH, no hago nada"
+      ejecutarfile= "true"
+      exit 0
+    
+    else
+      echo "validando commit"
+      FILE_NAME="readme.md"
+      FILE_PATH="/"
+      BRANCH="golden-image-refresh"
+
+      FECHA=$(date '+%Y-%m-%d %H:%M:%S')
+
+      NUEVA_LINEA=$(printf "## %s\n- actualización automática de imagen" "$FECHA")
+
+      CONTENT="$NUEVA_LINEA"
+      CONTENT_COMMIT="GOLDEN-IMAGE-REFRESH"
+      NOMBRE_ARCHIVO="changelog.md"
+      fi
+  - !reference [.commit-file, script]
+  - |
+     if [[ "$FINALIZADO_COMMIT_FILE" == "true" ]]; then
+      exit 1
+     fi
+
+
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "golden-image-refresh"'
+      changes:
+        - changelog.md

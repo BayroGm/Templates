@@ -1,0 +1,88 @@
+variables:
+  # Variables Globales por defecto
+  CONFIG_BASE_DIR: "environments"
+  # Configuración CI (Estricta .env)
+  CI_CONFIG_PATTERN: "ci.${CI_COMMIT_REF_NAME}.env"
+  DEST_CI_FILE: "pipeline_vars.env"
+  # Configuración Runtime (Flexible json/yaml)
+  RUNTIME_CONFIG_PATTERN: "runtime.${CI_COMMIT_REF_NAME}.*"
+  DEST_RUNTIME_BASE: "function_config"
+
+.prepare-config-context:
+  image:
+    name: quay.ocp.banorte.com/base/alpine
+    entrypoint: [""]
+    pull_policy: always
+  variables:
+    GIT_STRATEGY: "clone"
+  script:
+    - |
+      set -euo pipefail
+
+      echo "================================================================="
+      echo " PREPARANDO CONTEXTO PARA: $CI_COMMIT_REF_NAME"
+      echo "================================================================="
+
+      function process_config() {
+        local base_dir="$1"
+        local pattern="$2"
+        local dest_name_or_base="$3" # Nombre completo (si es fijo) o base (si es dinámico)
+        local is_strict_env="$4"     # Flag: "true" si es el archivo de variables CI
+        local label="$5"
+
+        echo ""
+        echo " [$label] Buscando patrón estricto: '$pattern' en '$base_dir'..."
+
+        local matches
+        matches=$(find "$base_dir" -maxdepth 1 -name "$pattern" -type f)
+
+        local count=0
+        if [ -n "$matches" ]; then
+          count=$(echo "$matches" | wc -l)
+        fi
+
+        if [ "$count" -eq 0 ]; then
+          echo " Error Crítico [$label]: No se encontró el archivo."
+          echo "   Se buscaba exactamente: $pattern"
+          if [ "$is_strict_env" == "true" ]; then
+            echo "    REQUISITO: Para variables de CI, el archivo DEBE tener extensión .env"
+          fi
+          return 1
+        elif [ "$count" -gt 1 ]; then
+          echo " Error Crítico [$label]: Ambigüedad detectada ($count archivos)."
+          echo "$matches" | sed 's/^/   [-] /'
+          return 1
+        fi
+
+        local source_file
+        source_file=$(echo "$matches" | tr -d '[:space:]')
+        
+        local final_dest=""
+        
+        if [ "$is_strict_env" == "true" ]; then
+          final_dest="$dest_name_or_base"
+        else
+          local extension="${source_file##*.}"
+          final_dest="${dest_name_or_base}.${extension}"
+        fi
+
+        echo " Archivo detectado: $source_file"
+        cp "$source_file" "$final_dest"
+        echo "   -> Generado artefacto: $final_dest"
+      }
+
+      process_config "$CONFIG_BASE_DIR" "$CI_CONFIG_PATTERN" "$DEST_CI_FILE" "true" "CI VARS"
+
+      process_config "$CONFIG_BASE_DIR" "$RUNTIME_CONFIG_PATTERN" "$DEST_RUNTIME_BASE" "false" "RUNTIME CONFIG"
+
+      echo ""
+      echo " Resumen de artefactos generados:"
+      ls -lh "$DEST_CI_FILE" "$DEST_RUNTIME_BASE".*
+
+  artifacts:
+    expire_in: 1 hour
+    paths:
+      - "$DEST_CI_FILE"
+      - "$DEST_RUNTIME_BASE.*"
+    reports:
+      dotenv: "$DEST_CI_FILE"

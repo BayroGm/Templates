@@ -1,0 +1,18 @@
+stages:
+  - trigger
+  - build
+  - test
+  - deploy
+  
+variables:
+  APPLY_SAST_SCA: "true"
+  APPLY_SECRETS: "true"
+  APPLY_CONTAINER: "false"
+  APPLY_DAST: "false"
+
+  # Variable para Framework de desarrollo
+  #TEC_BUILD: oc_appy se tiene que agregar la funcionalidad del tec_build
+
+include:
+  - local: /general/quay/credentials.yml
+  - local: /frameworks/framework_base.yml

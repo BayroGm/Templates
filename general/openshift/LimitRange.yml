@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: resource-limits
+spec:
+  limits:
+  - type: Container
+    # Recursos por defecto que se aplicarán a los contenedores en los Pods si no se especifica ningún límite
+    defaultRequest:
+      cpu: 100m
+      memory: 256Mi
+    # Especifica los límites máximos por defecto que se aplicarán a los contenedores si no se especifica ningún límite máximo.
+    default:
+      cpu: 100m
+      memory: 256Mi
+    # Define los límites máximos absolutos que los contenedores no podrán superar, incluso si se especifican límites más altos en los recursos de los Pods.
+    max:
+      cpu: 200m
+      memory: 800Mi

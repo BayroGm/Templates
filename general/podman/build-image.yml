@@ -1,0 +1,27 @@
+# Contruir imagen en runner, para posterior actualizar en el registry correspondiente.
+# Esta imagen es la que pasara a los ambientes.
+include:
+  - local: '/general/podman/build-image-anchor.yml'
+
+build-image:
+  extends: .BuildImage 
+  # extends: .BuildImagePodman
+  variables:
+    GIT_STRATEGY: fetch
+    # Transabilidad del Sha
+    URL_POWERAPP: https://prod-106.westus.logic.azure.com:443/workflows/22ae62f804ea423cb93fc35a8731ee62/triggers/manual/paths/invoke?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=oFflWrmj2W8EJXtqkSN6e00BEVjocqwcrxkMakKXc5o
+  rules:
+    - !reference [.rules-development, rules]
+    - !reference [.rules-feature, rules]
+    - !reference [.rules-standard, rules]
+  allow_failure: false  
+  needs:
+    - job: prepare
+      optional: false
+      artifacts: true
+    - job: build
+      optional: true
+      artifacts: true
+    - job: unit-test
+      optional: true
+      artifacts: false

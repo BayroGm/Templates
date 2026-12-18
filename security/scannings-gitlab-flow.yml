@@ -1,0 +1,97 @@
+stages:          # List of stages for jobs, and their order of execution
+  - build
+  - test
+  - deploy
+
+include:
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/auditoria.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/nota-merge-request.yml'
+  
+  - project: 'devsecops/templates-ci'
+    ref: main
+    file: '/general/gitlab/prepare.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/default-rules.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: '/general/gitlab/rules-temporal.yml'
+
+  - project: 'devsecops/templates-ci'
+    file: "/security/appscan/dast.yml"
+  
+  - project: 'devsecops/templates-ci'
+    file: "/security/checkmarx/checkmarx-anchor.yml"
+  
+  - project: 'devsecops/templates-ci'
+    file: "/security/clair/clair-anchor.yml"
+
+  - project: 'devsecops/templates-ci'
+    file: '/security/secrets/detect-secrets.yml'
+  
+  - project: 'devsecops/templates-ci'
+    file: '/general/podman/build-image.yml' 
+
+  # - local: /application/java/jobs/maven-package.yml
+
+yelp-secret-detection:
+    extends: .yelp-secret-detection
+    stage: test
+    rules:
+      - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+      - !reference [.rules-feature, rules]
+
+sast-checkmarx-scan:
+    extends: .sast-checkmarx-scan
+    stage: test
+    rules:
+      - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+      - !reference [.rules-feature, rules]
+    needs: 
+      - job: prepare
+        optional: true
+        artifacts: true
+
+sca-checkmarx-scan:
+    extends: .sca-checkmarx-scan
+    stage: test
+    rules:
+      - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+      - !reference [.rules-feature, rules]
+    needs: 
+      - job: prepare
+        optional: true
+        artifacts: true
+
+container-scanning-clair:
+    extends: .Clair
+    stage: test
+    allow_failure: true
+    rules:
+      - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      - if: $CI_DEFAULT_BRANCH == $CI_COMMIT_BRANCH
+    needs: 
+      - job: prepare
+        optional: true
+        artifacts: true
+      - job: build-image
+        optional: true
+        artifacts: true
+
+
+# build:
+#   extends: .maven-package
+#   needs:
+#     - job: prepare
+#       optional: true
+#   stage: build
+#   rules:
+#     - !reference [.rules-development, rules]
+#     - !reference [.rules-feature, rules]
+#     - !reference [.rules-default, branch-default]

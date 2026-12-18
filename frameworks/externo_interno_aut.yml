@@ -1,0 +1,23 @@
+stages:
+  - trigger
+  - build
+  - test
+  - deploy
+
+variables:
+  # Variable para Framework de desarrollo
+  TEC_BUILD: external-image
+
+  # Variables para escaneos
+  APPLY_SAST_SCA: "false"
+  APPLY_SECRETS: "false"
+  APPLY_CONTAINER: "false" # El escaneo de contenedor viene embebido en el build debido a que se apunta al registry externo
+  APPLY_DAST: "true"
+
+  # Variables para CI
+  APPLY_UNIT_TEST: "false"
+  APPLY_DEPLOY_ARTIFACTS: "false"
+  
+include:
+  - local: /general/quay/credentials.yml
+  - local: /frameworks/framework_base.yml

@@ -1,0 +1,14 @@
+.rules-standard:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "prueba" && $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "qa" && $CI_COMMIT_BRANCH != "int" && $CI_COMMIT_BRANCH != "pre" && $CI_PIPELINE_SOURCE != 'merge_request_event'
+    # Exec review development by tag.
+    - if: $CI_COMMIT_TAG =~ /^v(?:\d+.){2}(?:\d+)$/
+  rules-manual:
+    - if: $CI_COMMIT_BRANCH == "dev" && $CI_COMMIT_BRANCH != "main" && $CI_COMMIT_BRANCH != "qa" && $CI_COMMIT_BRANCH != "int" && $CI_COMMIT_BRANCH != "pre" && $CI_PIPELINE_SOURCE != 'merge_request_event'
+      when: manual
+  rules-mr:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+      when: always
+  rules-mr-manual:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "qa" '
+      when: manual

@@ -1,0 +1,38 @@
+check-vulnerabilities-dast:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/jq-git-oc:latest
+  variables:
+    CHECK_DAST: true
+  needs:
+    - job: dast-appscan
+      artifacts: true
+      optional: true
+    - job: get-dast-report
+      artifacts: true
+      optional: true
+  rules:
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH != "qa"'
+      when: never 
+    - if: '$DAST_QA == "true" && $CI_COMMIT_BRANCH == "qa"'
+    - if: $CI_COMMIT_REF_SLUG =~ /hotfix/
+      when: never
+    - !reference [.rules-development, rules]
+    #- !reference [.rules-feature, rules]
+    - !reference [.rules-default, branch-default]
+    - !reference [.rules-standard, rules]
+    - if: $CHECK_VULNERABILITIES_TEST != null 
+  tags:
+    - $RUNNER_DOCKER
+    
+  script: |
+      curl -o check-vulnerabilities.sh -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/security%2Fcheck%2Dvulnerabilities.sh/raw?ref=main"
+      bash check-vulnerabilities.sh
+  interruptible: true
+  retry: 2
+  allow_failure: false
+  artifacts:
+      paths:  
+        - dismissed.json
+        - $CI_PROJECT_DIR/*json
+      reports:
+        dotenv: build.env

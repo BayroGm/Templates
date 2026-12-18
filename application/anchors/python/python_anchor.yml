@@ -1,0 +1,50 @@
+.deploy-python:
+  image: quay.ocp.banorte.com/golden/python-311:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: none
+  script : 
+    - echo "Pendiente configuracion de despliegue de artefactos en caso de requerirlo"
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true
+
+
+
+
+.build-python:
+  image: quay.ocp.banorte.com/golden/python-311:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: none
+  script: 
+    - echo "No requiere compilación"
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: true
+  allow_failure: true
+
+
+
+
+
+
+
+.unit-test-python:
+  image: quay.ocp.banorte.com/golden/python-311:latest
+  stage: build
+  variables:
+    GIT_STRATEGY: none
+  script : 
+    - echo "No requiere pruebas unitarias"  
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true

@@ -1,0 +1,298 @@
+include:
+  - project: devsecops/templates-ci
+    file: /general/gitlab/variables-power.yml
+
+stages:
+  - prepare
+  - build
+  - test
+  - deploy
+
+variables:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  USE_ENV_VARS: "true"
+
+.default_terraform:
+  image: quay.ocp.banorte.com/base/gcloud-sdk:terraform
+  tags:
+    - $RUNNER_DOCKER
+  before_script:
+    - set -euo pipefail
+    - echo "==> Validando variables base"
+    - echo "    PROJECT=$project_id REGION=$region ZONE=$zone"
+    - |
+      if [[ -n "${CYBERARK_SA_MONITOREO:-}" && "${CYBERARK_SA_MONITOREO,,}" != "null" ]]; then
+        echo "==> Descargando GOOGLE_CREDENTIALS desde CyberArk..."
+        export GOOGLE_CREDENTIALS="$(curl --request GET -H "Content-Type:application/json" "${CYBERARK_SA_MONITOREO}" -k | jq -r '.Content')"
+        if [[ -z "${GOOGLE_CREDENTIALS}" || "${GOOGLE_CREDENTIALS}" == "null" ]]; then
+          echo "WARNING: Respuesta CYBERARK vacía o nula; no se exportará GOOGLE_CREDENTIALS."
+        else
+          echo "==> GOOGLE_CREDENTIALS establecido (oculto)."
+        fi
+      else
+        echo "==> CYBERARK_SA_MONITOREO no definido o nulo; se omite GOOGLE_CREDENTIALS."
+      fi
+  cache:
+    key: terraform-cache
+    paths:
+      - terraform/.terraform/
+      - terraform/.terraform.lock.hcl
+
+# Variables 
+.vars_for_tf:
+  variables:
+    env_vars: |-
+      -var=project_id=$gcp_project_id
+      -var=region=$region
+      -var=zone=$zone
+      -var=env_1=$env_1
+      -var=env_2=$env_2
+      -var=host=$apigee_host
+      -var=host_header_env_1=$host_header_env_1
+      -var=host_header_env_2=$host_header_env_2
+      -var=bearer_token_no_cifrado_env_1=$bearer_token_no_cifrado_env_1
+      -var=bearer_token_no_cifrado_env_2=$bearer_token_no_cifrado_env_2
+      -var=bearer_token_cifrado_env_1=$bearer_token_cifrado_env_1
+      -var=bearer_token_cifrado_env_2=$bearer_token_cifrado_env_2
+      -var=API06_jwe_env_1=$API06_jwe_env_1
+      -var=API06_jwe_env_2=$API06_jwe_env_2
+      -var=API06_jws_env_1=$API06_jws_env_1
+      -var=API06_jws_env_2=$API06_jws_env_2
+      -var=API07_jwe_env_1=$API07_jwe_env_1
+      -var=API07_jwe_env_2=$API07_jwe_env_2
+      -var=API07_jws_env_1=$API07_jws_env_1
+      -var=API07_jws_env_2=$API07_jws_env_2
+      -var=API09_jwe_env_1=$API09_jwe_env_1
+      -var=API09_jwe_env_2=$API09_jwe_env_2
+      -var=API09_jws_env_1=$API09_jws_env_1
+      -var=API09_jws_env_2=$API09_jws_env_2
+      -var=API11_jwe_env_1=$API11_jwe_env_1
+      -var=API11_jwe_env_2=$API11_jwe_env_2
+      -var=API11_jws_env_1=$API11_jws_env_1
+      -var=API11_jws_env_2=$API11_jws_env_2
+      -var=API13_jwe_env_1=$API13_jwe_env_1
+      -var=API13_jwe_env_2=$API13_jwe_env_2
+      -var=API13_jws_env_1=$API13_jws_env_1
+      -var=API13_jws_env_2=$API13_jws_env_2
+      -var=API16_jwe_env_1=$API16_jwe_env_1
+      -var=API16_jwe_env_2=$API16_jwe_env_2
+      -var=API16_jws_env_1=$API16_jws_env_1
+      -var=API16_jws_env_2=$API16_jws_env_2
+      -var=auth_API03_username_env_1=$auth_API03_username_env_1
+      -var=auth_API03_username_env_2=$auth_API03_username_env_2
+      -var=auth_API03_password_env_1=$auth_API03_password_env_1
+      -var=auth_API03_password_env_2=$auth_API03_password_env_2
+      -var=notifications_email_gft_support=$notifications_email_gft_support
+      -var=notifications_email_jesus_rosales=$notifications_email_jesus_rosales
+      -var=notifications_email_teresa_mata=$notifications_email_teresa_mata
+      -var=notifications_email_jose_casas=$notifications_email_jose_casas
+      -var=notifications_email_christian_alvarez=$notifications_email_christian_alvarez
+      -var=uptime_check_period_env_1=$uptime_check_period_env_1
+      -var=uptime_check_period_env_2=$uptime_check_period_env_2
+      -var=uptime_check_timeout_env_1=$uptime_check_timeout_env_1
+      -var=uptime_check_timeout_env_2=$uptime_check_timeout_env_2
+      -var=alert_duration_uptime_check=$alert_duration_uptime_check
+      -var=alert_threshold_uptime_check=$alert_threshold_uptime_check
+      -var=alert_duration_response_code=$alert_duration_response_code
+      -var=alert_threshold_response_code_env_1=$alert_threshold_response_code_env_1
+      -var=alert_threshold_response_code_env_2=$alert_threshold_response_code_env_2
+      -var=API05_alert_threshold_response_code=$API05_alert_threshold_response_code
+      -var=API08_alert_threshold_response_code=$API08_alert_threshold_response_code
+      -var=API11_alert_threshold_response_code=$API11_alert_threshold_response_code
+
+
+.terraform-preview:
+  stage: build
+  needs:
+    - job: envs-vars
+      artifacts: true
+  extends:
+    - .default_terraform
+  before_script:
+    - set -euo pipefail
+    - echo "==> Validando variables base"
+    - echo "    PROJECT=$project_id REGION=$region ZONE=$zone"
+    - |
+      if [[ -n "${CYBERARK_SA_MONITOREO:-}" && "${CYBERARK_SA_MONITOREO,,}" != "null" ]]; then
+        echo "==> Descargando GOOGLE_CREDENTIALS desde CyberArk..."
+        export GOOGLE_CREDENTIALS="$(curl --request GET -H "Content-Type:application/json" "${CYBERARK_SA_MONITOREO}" -k | jq -r '.Content')"
+        if [[ -z "${GOOGLE_CREDENTIALS}" || "${GOOGLE_CREDENTIALS}" == "null" ]]; then
+          echo "WARNING: Respuesta CYBERARK vacía o nula; no se exportará GOOGLE_CREDENTIALS."
+        else
+          echo "==> GOOGLE_CREDENTIALS establecido (oculto)."
+        fi
+      else
+        echo "==> CYBERARK_SA_MONITOREO no definido o nulo; se omite GOOGLE_CREDENTIALS."
+      fi
+  script:
+    - set -euo pipefail
+    - echo "==> Validando variables base"
+    - echo " id_project = $project_id"
+    - test -n "$project_id:-" || (echo "Falta project_id" && exit 1)
+    - test -n "$region:-" || (echo "Falta region" && exit 1)
+    - test -n "$zone:-" || (echo "Falta zone" && exit 1)
+
+    - echo "==> TERRAFORM INIT (CONFIG_BACKEND=${CONFIG_BACKEND:-false})"
+    - |
+      if [[ "${CONFIG_BACKEND:-false}" == "true" ]]; then
+        terraform -chdir=terraform/ init -input=false -reconfigure \
+          -backend-config=address="$address" \
+          -backend-config=lock_address="$lock_address" \
+          -backend-config=unlock_address="$unlock_address" \
+          -backend-config=username="gitlab-ci-token" \
+          -backend-config=password="$password" \
+          -backend-config=lock_method="POST" \
+          -backend-config=unlock_method="DELETE" \
+          -backend-config=retry_wait_min="5" \
+          -backend-config=skip_cert_verification="true"
+      else
+        terraform -chdir=terraform/ init -input=false -reconfigure
+      fi
+
+    - terraform -chdir=terraform/ validate
+    - echo "==> TERRAFORM PLAN"
+    - cp service_account.json terraform/service_account.json
+
+    - |
+      while IFS='=' read -r key value; do
+      export TF_VAR_${key}="${value}"
+      done < environments/ci.${CI_COMMIT_REF_NAME}.env
+
+      terraform -chdir=terraform/ plan -input=false
+
+.terraform-apply:
+  stage: test
+  needs:
+    - job: envs-vars   # o env-vars, nombre REAL
+      artifacts: true
+  extends:
+    - .default_terraform
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: false
+    - when: never
+  script:
+    - set -euo pipefail
+    - env
+    - echo "==> TERRAFORM INIT"
+    - echo "address=${address:-NO_EXISTE}"
+    - echo "lock_address=${lock_address:-NO_EXISTE}"
+    - echo "unlock_address=${unlock_address:-NO_EXISTE}"
+    - echo "password=${password:-NO_EXISTE}"
+    - cp service_account.json terraform/service_account.json
+    - |
+      if [[ "${CONFIG_BACKEND:-false}" == "true" ]]; then
+        terraform -chdir=terraform/ init -input=false -reconfigure \
+          -backend-config=address="${address}" \
+          -backend-config=lock_address="${lock_address}" \
+          -backend-config=unlock_address="${unlock_address}" \
+          -backend-config=username="gitlab-ci-token" \
+          -backend-config=password="${password}" \
+          -backend-config=lock_method="POST" \
+          -backend-config=unlock_method="DELETE" \
+          -backend-config=retry_wait_min="5" \
+          -backend-config=skip_cert_verification="true"
+      else
+        terraform -chdir=terraform/ init -input=false -reconfigure
+      fi
+
+    - terraform -chdir=terraform/ validate
+
+    - |
+      while IFS='=' read -r key value; do
+      export TF_VAR_${key}="${value}"
+      done < environments/ci.${CI_COMMIT_REF_NAME}.env
+
+
+    - echo "==> TERRAFORM APPLY"
+    - terraform -chdir=terraform/ apply -input=false -auto-approve
+    - terraform -chdir=terraform/ fmt -recursive
+  artifacts:
+    when: always
+    paths: 
+      - terraform/**/*.tf
+
+.terraform-destroy:
+  stage: deploy
+  needs:
+    - job: envs-vars   # o env-vars, nombre REAL
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: false
+    - when: never
+  extends:
+    - .default_terraform
+  script:
+    - set -euo pipefail
+
+    - |
+      if [[ "${CONFIG_BACKEND:-false}" == "true" ]]; then
+        terraform -chdir=terraform/ init -input=false -reconfigure -lock=false \
+          -backend-config=address="${address}" \
+          -backend-config=lock_address="${lock_address}" \
+          -backend-config=unlock_address="${unlock_address}" \
+          -backend-config=username="gitlab-ci-token" \
+          -backend-config=password="${password}" \
+          -backend-config=lock_method="POST" \
+          -backend-config=unlock_method="DELETE" \
+          -backend-config=retry_wait_min="5" \
+          -backend-config=skip_cert_verification="true"
+      else
+        terraform -chdir=terraform/ init -input=false -reconfigure -lock=false
+      fi
+
+    - TF_ARGS=()
+    - TF_ARGS+=("-var=project_id=${gcp_project_id}")
+    - TF_ARGS+=("-var=region=${region}")
+    - TF_ARGS+=("-var=zone=${zone}")
+    - TF_ARGS+=("-var=env_1=${env_1}")
+    - TF_ARGS+=("-var=env_2=${env_2}")
+
+    - terraform -chdir=terraform/ destroy -input=false -auto-approve -lock=false "${TF_ARGS[@]}"
+  stage: deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: false
+    - when: never
+  extends:
+    - .default_terraform
+    - .vars_for_tf
+  variables:
+    GOOGLE_CREDENTIALS: $CYBERARK_SA_MONITOREO
+  script:
+  - |
+      if [[ -n "${CYBERARK_SA_MONITOREO:-}" && "${CYBERARK_SA_MONITOREO,,}" != "null" ]]; then
+        echo "==> Descargando GOOGLE_CREDENTIALS desde CyberArk..."
+        export GOOGLE_CREDENTIALS="$(curl --request GET -H "Content-Type:application/json" "${CYBERARK_SA_MONITOREO}" -k | jq -r '.Content')"
+        if [[ -z "${GOOGLE_CREDENTIALS}" || "${GOOGLE_CREDENTIALS}" == "null" ]]; then
+          echo "WARNING: Respuesta CYBERARK vacía o nula; no se exportará GOOGLE_CREDENTIALS."
+        else
+          echo "==> GOOGLE_CREDENTIALS establecido (oculto)."
+        fi
+      else
+        echo "==> CYBERARK_SA_MONITOREO no definido o nulo; se omite GOOGLE_CREDENTIALS."
+      fi
+  - |
+      if [[ "${CONFIG_BACKEND:-false}" == "true" ]]; then
+        terraform -chdir=terraform init -input=false -reconfigure -lock=false \
+          -backend-config=address="${address}" \
+          -backend-config=lock_address="${lock_address}" \
+          -backend-config=unlock_address="${unlock_address}" \
+          -backend-config=username="gitlab-ci-token" \
+          -backend-config=password="${password}" \
+          -backend-config=lock_method="POST" \
+          -backend-config=unlock_method="DELETE" \
+          -backend-config=retry_wait_min="5" \
+          -backend-config=skip_cert_verification="true"
+      else
+        terraform -chdir=terraform init -input=false -reconfigure -lock=false
+      fi
+  - terraform -chdir=terraform/ destroy -input=false -auto-approve $env_vars -lock=false
+  artifacts:
+    paths:
+      - $CI_PROJECT_DIR

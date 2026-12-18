@@ -1,0 +1,27 @@
+.prepare_appsettings:
+  script:
+    - echo "🔧 Preparando appsettings dinámico"
+
+    # Variables base
+    - BRANCH_NAME=$(echo $CI_COMMIT_REF_NAME)
+    - CLUSTER_NAME=$(echo $CLUSTER_NAME)
+
+    # Normalizar branch (opcional)
+    - SHORT_BRANCH=$(echo $BRANCH_NAME | cut -d'/' -f1)
+
+    # Construir path
+    - FILE_PATH="environments/appsettings.${SHORT_BRANCH}.${CLUSTER_NAME}.json"
+
+    - echo "📂 Buscando $FILE_PATH"
+
+    - |
+      if [ ! -f "$FILE_PATH" ]; then
+        echo "❌ No existe el archivo: $FILE_PATH"
+        exit 1
+      fi
+
+    # Copiar como appsettings.json
+    - cp "$FILE_PATH" appsettings.json
+
+    - echo "✅ appsettings.json generado"
+    - cat appsettings.json

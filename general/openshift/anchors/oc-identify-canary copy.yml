@@ -1,0 +1,80 @@
+.oc-identify-canary:
+  script: |
+    echo "===== IDENTIFICACION CANARY ====="
+
+    # ===== IMAGENES =====
+    IMAGE_STABLE=$(oc get deployment "$CMD_RELEASE_NAME" -n $OC_NAMESPACE -o yaml | grep "image:" | awk -F " " '{print $2}') 2>/dev/null || echo -e "No existe imagen STABLE"
+
+    if [[ -z ${IMAGE_STABLE} ]]; then
+      echo "Imagen STABLE no encontrada, se utiliza CI_REGISTRY_IMAG_QUAY";
+      IMAGE_STABLE=$CI_REGISTRY_IMAG_QUAY
+    fi;
+
+    IMAGE_CANARY=$(oc get deployment "$CMD_RELEASE_NAME-canary" -n $OC_NAMESPACE -o yaml | grep "image:" | awk -F " " '{print $2}') 2>/dev/null || echo -e "No existe imagen CANARY"
+
+    if [[ -z ${IMAGE_CANARY} ]]; then
+      echo "Imagen CANARY no encontrada, se utiliza CI_REGISTRY_IMAG_QUAY";
+      IMAGE_CANARY=$CI_REGISTRY_IMAG_QUAY
+    fi;
+
+    echo "STABLE: $IMAGE_STABLE"
+    echo "CANARY: $IMAGE_CANARY"
+
+    # ===== DETECCION VIA ROUTE =====
+    if [[ $RESOURCE_STRATEGY == "route" ]]; then
+      echo "IDENTIFICACION mediante ROUTE"
+
+      ROUTE_MAIN=$(oc get route "$CMD_RELEASE_NAME" -n $OC_NAMESPACE -o yaml | grep "    name:" | awk -F " " '{print $2}') 2> /dev/null || echo -e "No existe la route principal";
+
+      STABLE_WEIGHT=$(oc get route "$CMD_RELEASE_NAME" -n $OC_NAMESPACE -o yaml | grep -A 3 'to:' | grep 'weight:' | awk '{print $2}') 2> /dev/null || echo 0;
+      CANARY_WEIGHT=$(oc get route "$CMD_RELEASE_NAME" -n $OC_NAMESPACE -o yaml | grep -A 3 'alternateBackends:' | grep 'weight:' | awk '{print $2}') 2> /dev/null || echo 0;
+
+      if [[ ! -z ${ROUTE_MAIN} ]]; then
+        echo "Route encontrada: $ROUTE_MAIN"
+        echo "Peso STABLE: $STABLE_WEIGHT"
+        echo "Peso CANARY: $CANARY_WEIGHT"
+
+        if [[ $CANARY_WEIGHT -eq 0 ]]; then
+          echo "SIN CANARY ACTIVO"
+          DEPLOY_MODE="stable"
+        elif [[ $CANARY_WEIGHT -lt 100 ]]; then
+          echo "CANARY EN PROGRESO"
+          DEPLOY_MODE="canary"
+        else
+          echo "CANARY AL 100%"
+          DEPLOY_MODE="canary_full"
+        fi;
+
+      else
+        echo "No existe route → primer deploy"
+        DEPLOY_MODE="initial"
+        STABLE_WEIGHT=0
+        CANARY_WEIGHT=0
+      fi;
+
+    else
+      echo "RECURSO NO SOPORTADO ($RESOURCE_STRATEGY)"
+      exit 1
+    fi;
+
+    # ===== VALIDACIONES =====
+    if [[ "$IMAGE_STABLE" == "$CI_REGISTRY_IMAG_QUAY" ]]; then
+      echo "⚠️ Posible primer deploy"
+    fi;
+
+    if [[ "$IMAGE_STABLE" == "$IMAGE_CANARY" ]]; then
+      echo "⚠️ Stable y Canary tienen la misma imagen"
+    fi;
+
+    # ===== EXPORT =====
+    echo "DEPLOY_MODE=$DEPLOY_MODE"
+    echo "IMAGE_STABLE=$IMAGE_STABLE"
+    echo "IMAGE_CANARY=$IMAGE_CANARY"
+    echo "STABLE_WEIGHT=$STABLE_WEIGHT"
+    echo "CANARY_WEIGHT=$CANARY_WEIGHT"
+
+    echo "DEPLOY_MODE=$DEPLOY_MODE" > build.env
+    echo "IMAGE_STABLE=$IMAGE_STABLE" >> build.env
+    echo "IMAGE_CANARY=$IMAGE_CANARY" >> build.env
+    echo "STABLE_WEIGHT=$STABLE_WEIGHT" >> build.env
+    echo "CANARY_WEIGHT=$CANARY_WEIGHT" >> build.env

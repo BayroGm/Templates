@@ -1,0 +1,218 @@
+appknox-report:
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  tags:
+      - $RUNNER_DOCKER
+  stage: deploy
+  script: |
+    ls
+    datos_originales=$(cat report.json)
+     #echo "$datos_originales"
+
+     # Crear una estructura de datos en el formato deseado
+    
+    datos_formateados=$(cat <<EOF
+    {
+        "version": "15.0.4",
+        "vulnerabilities": [],
+        "scan": {
+            "scanned_resources": [
+                {
+                    "method": "GET",
+                    "type": "url",
+                    "url": "https://ap0069-echeck-nginx-echeck.apps.dev.ocp.banorte.com:443/comercio/"
+                },
+                {
+                    "method": "GET",
+                    "type": "url",
+                    "url": "https://ap0069-echeck-nginx-echeck.apps.dev.ocp.banorte.com:443/api/notificacion/comercio"
+                }
+            ],
+            "analyzer": {
+                "id": "appknox",
+                "name": "appknox",
+                "vendor": {
+                    "name": "APPKNOX"
+                },
+                "version": "1.0.1"
+            },
+            "scanner": {
+                "id": "appknox",
+                "name": "appknox",
+                "url": "https://www.appknox.com/",
+                "vendor": {
+                    "name": "APPKNOX"
+                },
+                "version": "1.0.1"
+            },
+            "type": "apk",
+            "start_time": "2030-09-06T18:18:12",
+            "end_time": "2030-09-06T18:18:12",
+            "status": "success"
+        }
+    }
+    EOF
+    )
+
+
+    # Función para asignar un punto (.) si el campo está vacío
+    field_empty() {
+        local -n field_ref="$1"  # Referencia al campo
+
+        if [ -z "${field_ref}" ]; then
+            field_ref="."  # Asignar un punto (.) si está vacío
+        fi
+    }
+
+    flag1=true
+    flag2=false
+    cont=0
+
+    #While para recorrer cada una de las vulnerabilidades del reporte original de appknox
+    echo "$datos_originales" | jq -c '.[]' | while read -r json_data; do
+      echo "--"
+      
+      # Obtener los campos deseados del JSON original
+      project_id=$(echo "$json_data" | jq -r '.["Project ID"]')
+      field_empty project_id
+
+      app_name=$(echo "$json_data" | jq -r '.["Application Name"]')
+      field_empty app_name
+
+      app_namespace=$(echo "$json_data" | jq -r '.["Application Namespace"]')
+      field_empty app_namespace
+
+      platform=$(echo "$json_data" | jq -r '.["Platform"]')
+      field_empty platform
+
+      test_case=$(echo "$json_data" | jq -r '.["Test Case"]')
+      field_empty test_case
+
+      scan_type=$(echo "$json_data" | jq -r '.["Scan Type"]')
+      field_empty scan_type
+
+      findingsPre=$(echo "$json_data" | jq -r '.["Findings"]')
+      field_empty findingsPre
+
+      severity=$(echo "$json_data" | jq -r '.["Severity"]')
+      if [ -z "$severity" ] || [ "$severity" = "Untested" ] || [ "$severity" = "Passed" ]; then
+          severity="Info"
+      fi
+
+      descriptionPre=$(echo "$json_data" | jq -r '.["Description"]')
+      field_empty descriptionPre
+
+      cvss_score=$(echo "$json_data" | jq -r '.["CVSS Score"]')
+      field_empty cvss_score
+
+      compliant_solutionPre=$(echo "$json_data" | jq -r '.["Compliant Solution"]')
+      field_empty compliant_solutionPre
+
+      owasp=$(echo "$json_data" | jq -r '.["OWASP"]')
+      field_empty owasp
+
+      cwe=$(echo "$json_data" | jq -r '.["CWE"]')
+      field_empty cwe
+      
+      # Corregir las comillas y diagonales invertidas dentro de la cadena "solution" y "description"
+      #compliant_solution=$(echo "$compliant_solutionPre" | sed -e 's/\\\([.-]\)/\1/g' -e 's/"/\\"/g')
+      compliant_solution=$(echo "$compliant_solutionPre" | sed 's/\\//g' | sed 's/"/\\&/g')
+      description=$(echo "$descriptionPre" | sed 's/\\//g' | sed 's/"/\\&/g')
+      findings=$(echo "$findingsPre" | sed 's/\\//g' | sed 's/"/\\&/g')
+
+
+      # Crear un JSON para cada vulnerabilidad y agregarlo a la lista de vulnerabilidades
+    vulnerability=$(cat <<EOF
+    {
+        "id": "$cont",
+        "category": "dast",
+        "name": "$test_case",
+        "message": "Application Name-${app_name}  Application Namespace-${app_namespace}  Platform-${platform}",
+        "description": "$description",
+        "cve": "$cvss_score",
+        "solution": "$compliant_solution",
+        "severity": "$severity",
+        "confidence": "Unknown",
+        "scanner": {
+            "id": "appknox",
+            "name": "APPKNOX"
+        },
+        "location": {
+            "param": "$scan_type",
+            "method": "$findings ${cont}",
+            "hostname": "$findings ${cont}"
+        },
+        "identifiers": [
+            {
+                "type": "$owasp",
+                "name": "$cwe",
+                "value": "$cwe",
+                "url": "https://cwe.mitre.org/data/definitions/1032.html"
+            }
+        ]
+    }
+    EOF
+    )
+
+    #echo "$vulnerability"
+    echo "Escritura de VULNERABILIDAD OK"
+    echo "$vulnerability" > prub2.json
+    if jq empty < prub2.json; then
+      echo "El archivo JSON es válido."
+    else
+      echo "El archivo JSON es inválido."
+      exit 1
+    fi
+        
+    # Agregar la vulnerabilidad al JSON de datos formateados
+    datos_formateados=$(echo "$datos_formateados" | jq ".vulnerabilities += [$(echo "$vulnerability")]")
+
+    let cont=cont+1
+    echo "VULNERABILIDAD $cont AGREGADA"
+
+    # if [ "$flag1" = true ]; then
+    #     echo "Estructura de la vulnerability $cont:"
+    #     echo "$vulnerability"
+
+    #     if [ "$flag2" = true ]; then
+
+    #       echo "Estructura de la vulnerability $cont:"
+    #       echo "$vulnerability"
+    #       # echo "Updated datos_formateados:"
+    #       # echo "$datos_formateados"
+          
+    #       flag1=false
+    #     fi
+    #     flag2=true
+    # fi
+
+    
+    # if [ "$cont" -eq 87 ]; then
+    #     echo "$datos_formateados"
+    # fi
+    
+
+    echo "$datos_formateados" > gl-dast-report.json
+
+    done
+
+
+     # Imprimir los datos formateados
+    #echo "$datos_formateados" >> gl-appknox-report.json
+
+    echo "Reporte con formato Gitlab creado"
+
+    ls -a
+
+  needs:
+      - job: appknox-scan
+        optional: false
+        artifacts: true
+  artifacts:
+    reports:
+      dast: gl-dast-report.json
+    paths:
+      - gl-dast-report.json
+    when: on_success
+    expire_in: 180 days
+  allow_failure: true

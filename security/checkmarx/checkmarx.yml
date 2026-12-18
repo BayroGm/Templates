@@ -1,0 +1,39 @@
+#https://checkmarx.atlassian.net/wiki/spaces/SD/pages/1929937052/GitLab+Integration#CI/CD-Variables
+# Include this file in your .gitlab-ci.yml file to automate & integrate Checkmarx security scans.
+#
+# These variables can be overridden in your .gitlab-ci.yml file or as envionrment variables.
+#
+# Please refer to https://checkmarx.com/gitlab for detailed instructions.
+#
+
+include:
+  - local: '/security/checkmarx/checkmarx-anchor.yml'  
+
+variables:
+  CHECKMARX_BASE_URL: $CHECKMARX_BASE_URL_PRD
+  CHECKMARX_PASSWORD: $CHECKMARX_PASSWORD_PRD
+  CHECKMARX_USERNAME: $CHECKMARX_USERNAME_PRD
+  SCA_TENANT: $SCA_TENANT
+  SCA_USERNAME: $SCA_USERNAME
+  SCA_PASSWORD: $SCA_PASSWOR
+  
+# SAST
+sast-checkmarx-scan:
+  extends: .sast-checkmarx-scan
+  interruptible: true
+  stage: test
+  needs: 
+    - job: prepare
+      optional: true
+      artifacts: true
+# SCA
+sca-checkmarx-scan:
+  extends: .sca-checkmarx-scan
+  interruptible: true
+  stage: test
+  needs: 
+    - job: prepare
+      optional: true
+      artifacts: true
+    
+  

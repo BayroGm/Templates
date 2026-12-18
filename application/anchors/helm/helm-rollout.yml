@@ -1,0 +1,16 @@
+.helm-rollout:
+  script: |
+
+    if [[ ! -z ${HOTFIX_BRANCH} ]]; then
+      echo -e "CMD_RELEASE_NAME = $CI_PROJECT_NAME-$HOTFIX_BRANCH"
+      CMD_RELEASE_NAME="$CI_PROJECT_NAME-$HOTFIX_BRANCH"
+    elif [[ ! -z ${HELM_RELEASE_NAME} ]]; then
+      echo -e "CMD_RELEASE_NAME =  $HELM_RELEASE_NAME"
+      CMD_RELEASE_NAME=$HELM_RELEASE_NAME
+    else
+      echo -e "CMD_RELEASE_NAME =  $CI_DEPLOY_NAME"
+      CMD_RELEASE_NAME=$CI_DEPLOY_NAME
+    fi;
+    
+    helm rollback $CMD_RELEASE_NAME $(helm history $CMD_RELEASE_NAME -o json | jq -r '[.[] | select(.status == "superseded")]  | .[length-1].revision ')
+    

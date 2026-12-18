@@ -1,0 +1,52 @@
+
+
+.dataflow:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/gcloud-sdk:vai-pipelines
+  interruptible: true
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      artifacts: true
+      optional: true
+    - job: check-vulnerabilities
+      artifacts: true
+      optional: true
+  script:
+    - echo "Obtención de variables de ambiente $CI_COMMIT_BRANCH"
+    - |
+      curl -o .env -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$CI_COMMIT_BRANCH%2F.env/raw?ref=main"
+    - export $(grep -v '^#' .env | xargs)
+    - echo "---------------------------------------------------"
+    - echo "Ejecucion de Vertex AI Pipeline con CONFIG_EVAL_FILE = $CONFIG_EVAL_FILE"
+    - echo "CONFIG_FILE_PATH = $CONFIG_FILE_PATH"
+    - |
+      curl -o $CONFIG_EVAL_FILE -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_VALUES/repository/files/values-$CI_COMMIT_BRANCH%2F$CONFIG_EVAL_FILE/raw?ref=main"
+    - cp "./${CONFIG_EVAL_FILE}" "$CONFIG_FILE_PATH"
+    - ls -lstrah "./${CONFIG_FILE_DIR}" 
+    - |
+      echo -e "\e[0Ksection_start:$(date +%s):show_variables[collapsed=true]\r\e[0Kvalues-pipeline "
+      cat ${CONFIG_EVAL_FILE}
+      echo -e "\e[0Ksection_end:$(date +%s):show_variables\r\e[0K"
+    - echo "Creación de entorno virtual e instalación de dependencias"  
+    - python --version 
+    - python3 --version
+    # - python -m venv .venv
+    # - source .venv/bin/activate  
+    # - pip install -r requirements.txt    
+    # - echo "Obtención de requirements.txt de ambiente $CI_COMMIT_BRANCH"
+    # - |
+    #   curl -o requirements.txt -k -H "PRIVATE-TOKEN: $ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_BASE_IMAGE/repository/files/requirements.txt/raw?ref=$CI_COMMIT_BRANCH"
+    # - pip install --no-cache-dir --upgrade pip --index-url http://15.128.127.18:8081/repository/modelosanaliticos-python/simple --trusted-host 15.128.127.18 --timeout 90 && pip install --no-cache-dir --index-url http://15.128.127.18:8081/repository/modelosanaliticos-python/simple --trusted-host 15.128.127.18 --timeout 90 -r requirements.txt
+    - echo "Ejecutar Vertex AI Pipeline definido en $VERTEX_AI_PIPELINE_DEFINITION"
+    - python $VERTEX_AI_PIPELINE_DEFINITION
+  rules:
+    - !reference [.rules-standard, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+  artifacts:
+    paths:   
+        - "*.json"

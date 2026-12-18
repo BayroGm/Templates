@@ -1,0 +1,53 @@
+image: maven:3.6.3
+
+stages:          # List of stages for jobs, and their order of execution
+  - build
+  # - iq_server 
+  - test
+  - deploy 
+
+# include:
+# - component: gitlab.com/components/sast/sast@2.0.1
+#   inputs:
+#     search_max_depth: "15"
+# - template: Jobs/SAST.gitlab-ci.yml
+# - template: Security/Secret-Detection.gitlab-ci.yml
+# - template: Security/Dependency-Scanning.gitlab-ci.yml
+
+variables:
+   MAVEN_CLI_OPTS: "-s .m2/settings.xml --batch-mode"
+   GITLAB_ADVANCED_SAST_ENABLED: 'true'
+
+cache:
+  paths:
+    - .m2/repository
+    
+build:
+  stage: build
+  script:
+    - mvn clean install -Dmaven.test.skip=true --settings .m2/settings.xml 
+    - echo "building..."
+  artifacts:
+    paths:
+      - 'target/'
+
+# iq_policy_eval:
+#   stage: iq_server
+#   image: sonatype/gitlab-nexus-iq-pipeline:latest
+#   allow_failure: false
+#   script:
+#     - /sonatype/evaluate --application-id BanorteDemoNexus .
+#     - ERROR=$?
+#     - echo error code was $ERROR
+#     - exit $ERROR
+#   artifacts:
+#     name: "policy-eval-BanorteDemoNexus"
+#     paths:
+#       - BanorteDemoNexus-policy-eval-report.html
+
+DeployToNexusRepo:
+  stage: deploy
+  script:
+  - echo "init the package in local repository"
+  - mvn $MAVEN_CLI_OPTS deploy -Dmaven.test.skip=true
+  - echo "installing the package in local repository"

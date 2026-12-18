@@ -1,0 +1,54 @@
+stages:
+  - test
+
+matrix-test:
+  stage: test
+  image: quay.ocp.banorte.com/golden/python-38:latest
+
+  parallel:
+    matrix:
+      - CI_TYPE: ["source-code", "external-image", "only-deploy"]
+        TEC_BUILD: ["mvn-quarkus", "docker"]
+        TEST_BRANCH: ["dev", "main"]
+
+  script:
+    - |
+      echo "Caso $CI_NODE_INDEX"
+
+      export TEC_BUILD=$TEC_BUILD
+
+      # ✅ JSON dinámico
+      echo '{' > PipeJSON.json
+      echo '  "cd": [' >> PipeJSON.json
+      echo '    {' >> PipeJSON.json
+      echo "      \"environment\": \"test\"," >> PipeJSON.json
+      echo "      \"branch\": \"$TEST_BRANCH\"," >> PipeJSON.json
+      echo "      \"ci\": \"$CI_TYPE\"" >> PipeJSON.json
+      echo '    }' >> PipeJSON.json
+      echo '  ]' >> PipeJSON.json
+      echo '}' >> PipeJSON.json
+
+      python3 scripts/cicd.py
+
+      # ✅ crear wrapper pipeline (CLAVE REAL)
+      echo "stages:" > child.yml
+      echo "  - trigger" >> child.yml
+
+      echo "run-child:" >> child.yml
+      echo "  stage: trigger" >> child.yml
+      echo "  trigger:" >> child.yml
+      echo "    include:" >> child.yml
+      echo "      - local: ci-cd-pipeline.yml" >> child.yml
+      echo "    strategy: depend" >> child.yml
+
+      echo "======= CHILD WRAPPER ======="
+      cat child.yml
+
+  artifacts:
+    paths:
+      - ci-cd-pipeline.yml
+      - child.yml
+
+  # ✅ trigger separado (MISMO job ❗)
+  after_script:
+    - echo "Pipeline listo"

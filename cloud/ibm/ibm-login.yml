@@ -1,0 +1,55 @@
+.ibm-login:
+  stage: deploy
+  image: quay.ocp.banorte.com/base/ibm/cloud:podman
+  tags:
+    - $RUNNER_DOCKER 
+  interruptible: true
+  before_script: 
+
+    - ibmcloud config --check-version=false 2> /dev/null || echo " Ya instalado"
+    - ibmcloud plugin install ks -q  2> /dev/null || echo " Ya instalado"
+    - ibmcloud plugin install container-registry -q  2> /dev/null || echo " Ya instalado"
+
+    - ibmcloud login -a https://cloud.ibm.com -sso --apikey ${IBMCLOUD_API_KEY} -r us-south -g ${RESOURCE_GROUP_NAME}
+    - echo "LOGIN IBM SUCCEEDED!"
+
+    - ibmcloud cr login
+    - ibmcloud cr namespace-list -v
+
+    - echo "Limpieza filesystem"
+    - podman system prune -fa
+    - echo "Podman login";
+    - podman login --tls-verify=false -u ${QUAY_USER} -p "${QUAY_PASS}"  "$QUAY_REGISTRY"  2> /dev/null || echo "Error login quay $QUAY_REGISTRY";
+
+    - echo $CI_REGISTRY_IMAG_QUAY
+    - podman pull $CI_REGISTRY_IMAG_QUAY --tls-verify=false
+
+    - echo "Obteniendo ultimo tag..."
+    - TAG_VERSION=$(echo $CI_REGISTRY_IMAG_QUAY | cut -d':' -f2)
+    - echo "Push de imagen a ibm cloud     ${REGISTRY_ICR}/${CI_PROJECT_NAME}:${TAG_VERSION}"
+
+    - podman tag $CI_REGISTRY_IMAG_QUAY ${REGISTRY_ICR}/${CI_PROJECT_NAME}:${TAG_VERSION}
+
+    - echo "Push image podman -> icr ";        
+
+    - podman push ${REGISTRY_ICR}/${CI_PROJECT_NAME}:${TAG_VERSION}
+    - ibmcloud cr image-list
+
+    # - ibmcloud ks init 
+    # - ibmcloud ks cluster config --cluster ${CLUSTER_ID} # Endpoint público (internet)
+    - ibmcloud ks cluster config -c ${CLUSTER_ID} --endpoint private # Endpoint privado (VPN)
+    - ibmcloud ks cluster get -c ${CLUSTER_ID}
+    - echo "Conexión con el cluster exitosa"
+
+    - echo "Se configura al namespace $NAMESPACES"
+    - kubectl config set-context --current --namespace=${NAMESPACES}
+    - CI_REGISTRY_IMAG_QUAY=${REGISTRY_ICR}/${CI_PROJECT_NAME}:${TAG_VERSION}
+
+    # - sudo dnf install -y traceroute
+    # - traceroute --version
+    # - traceroute 166.9.85.102
+    # - traceroute https://c128.us-south.containers.cloud.ibm.com 2> /dev/null || echo " No se resuelve el host"
+
+    - kubectl get pods
+    - kubectl get nodes
+

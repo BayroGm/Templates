@@ -1,0 +1,58 @@
+.assignerLabels:
+  script: |
+
+    # oc label is/${CI_PROJECT_NAME} app=${OC_DEPLOY} --overwrite  2> /dev/null  || echo "Error al agregar label app for imagestream";
+
+    # Aplicando la etiqueta del Runtime, para mostrar un icono en la topology
+    if [ -z ${OC_RUNTIME} ]; then 
+      echo -e "\e[41m OC_RUNTIME  Empty variables gitlab  ${TXT_CLEAR}"; 
+    else  
+      echo "Asignando icono runtime al ${OC_DEPLOYMENT_TYPE}";
+      oc label ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY app.openshift.io/runtime=$OC_RUNTIME --overwrite=true --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${ERROR} Label asignada previamente ${TXT_CLEAR}"; 
+    fi;
+    
+    # Aplicando el label para agruparlo en openshift topology
+    if [ -z ${OC_GROUP_APP} ]; then 
+      echo -e "\e[41m OC_GROUP_APP  Empty variables gitlab, se usara $CI_PROJECT_NAMESPACE  ${TXT_CLEAR}"; 
+    else  
+      if [[ -z ${OC_BLUE_GREEN} ]]; then 
+        oc label ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY app.kubernetes.io/part-of=$OC_GROUP_APP --overwrite=true --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${ERROR} Agrupación asginada previamente. ${TXT_CLEAR}";
+      else
+        oc label ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY app.kubernetes.io/part-of=$OC_DEPLOY --overwrite=true --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${ERROR} Agrupación asginada previamente. ${TXT_CLEAR}";
+      fi;
+    fi;
+
+    # Aplicando el label, de la versión.
+    oc label ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY app.kubernetes.io/managed-by-version=$NEW_VERSION --overwrite=true --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${ERROR} app.kubernetes.io/managed-by-version no asignada. ${TXT_CLEAR}";
+    oc label ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY app.kubernetes.io/version=$NEW_VERSION --overwrite  --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${ERROR} app.kubernetes.io/version no asignada. ${TXT_CLEAR}";
+    
+    # Configurar Url de repositorio para la topology
+    echo "Add Url Repository to $OC_DEPLOYMENT_TYPE $CI_JOB_URL";
+    oc annotate  ${OC_DEPLOYMENT_TYPE}/$OC_DEPLOY app.openshift.io/vcs-uri=$CI_JOB_URL --overwrite --namespace $OC_NAMESPACE 2> /dev/null || echo -e "${ERROR} Url de repository no asignada. ${TXT_CLEAR}";
+
+.oc-labels:
+  script: 
+    
+    - echo -e "\e[0Ksection_start:`date +%s`:label_openshift[collapsed=true]\r\e[0KLABELS ";
+    # - if [[ -z ${LAST_VERSION} || -z ${PREV_VERSION} ]];  then 
+    - if [[ -z ${OC_BLUE_GREEN} ]]; then 
+
+    - OC_DEPLOY=${OC_DEPLOY_NAME};
+    - NEW_VERSION=${LAST_VERSION};
+    - !reference [.assignerLabels, script]
+    
+    - else  
+    
+    -   NEW_VERSION=${LAST_VERSION};
+    -   OC_DEPLOY=${OC_DEPLOY_NAME};
+    -   !reference [.assignerLabels, script]
+    
+    -   NEW_VERSION=${PREV_VERSION};
+    -   OC_DEPLOY=${OC_DEPLOY_NAME};  
+    -   !reference [.assignerLabels, script]      
+    
+    - fi;
+    - echo -e "labels end."
+
+    - echo -e "\e[0Ksection_end:`date +%s`:label_openshift\r\e[0K"
+      

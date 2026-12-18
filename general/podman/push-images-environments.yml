@@ -1,0 +1,80 @@
+#  Push images for environment 
+include:
+  - local: '/general/podman/push-image-anchor.yml'
+
+push-image:
+  stage: build
+  extends: .push-image
+  interruptible: true
+  variables:
+    TAG_REGISTRY_ORIGEN : $QUAY_REGISTRY/$CI_PROJECT_NAME
+    TAG_REGISTRY_DESTINO : $QUAY_REGISTRY/$CI_PROJECT_NAME
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: build-image
+      optional: true
+  before_script: |
+
+    if [[ $CI_COMMIT_BRANCH == "qa" ]]; then
+      TAG_VERSION_PREVIA=development
+      TAG_VERSION_NUEVA=staging
+    fi;
+
+    if [[ $CI_COMMIT_BRANCH == "pre" ]]; then
+      TAG_VERSION_PREVIA=staging
+      TAG_VERSION_NUEVA=preprod
+    fi;
+
+    if [[ "$CI_COMMIT_BRANCH" == "main" ]]; then
+      TAG_VERSION_PREVIA=staging
+
+      # validación para los flujos de gitflow de 4 ambientes (mca-comunes)
+      if [[ "$CI_COMMIT_BRANCH" == "main" && "$PROTECTED_BRANCHES" == *"pre"* ]]; then
+        TAG_VERSION_PREVIA=preprod
+      fi
+
+      TAG_VERSION_NUEVA=release
+    fi
+    
+  rules:
+    - !reference [.rules-staging, rules]
+    - !reference [.rules-pre, rules]
+    - !reference [.rules-production, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER
+
+
+release: 
+  stage: deploy
+  extends: .push-image
+  variables:
+    TAG_REGISTRY_ORIGEN : $QUAY_REGISTRY/$CI_PROJECT_NAME
+    TAG_REGISTRY_DESTINO : $QUAY_REGISTRY/$CI_PROJECT_NAME  
+    TAG_VERSION_PREVIA: release
+    TAG_VERSION_NUEVA: latest
+  after_script: 
+
+        - echo "Generar detalle del release en Gitlab";
+        - API_END_POINT="$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases";
+        - echo "$API_END_POINT";
+
+
+        - DATA="{\"name\":\"Release $LAST_VERSION \",\"tag_name\":\"$LAST_VERSION\",\"description\":\"Release\",\"assets\":{\"links\":[{\"name\":\"Quay\",\"url\":\"https://$QUAY_REGISTRY/$CI_PROJECT_NAME?tab=tags&tag=latest\",\"direct_asset_path\":\"/binaries/linux-amd64\",\"link_type\":\"image\"}]}}";
+        
+        - curl --request POST --header "PRIVATE-TOKEN:$ACCESS_TOKEN" --data "$DATA" -H "Content-Type:application/json" "${API_END_POINT}" -k
+
+  needs:
+    - job: prepare
+      artifacts: true
+      optional: false
+    - job: push-image
+      artifacts: true
+      optional: false
+  rules:
+    - !reference [.rules-production, rules]
+  allow_failure: false
+  tags:
+    - $RUNNER_DOCKER

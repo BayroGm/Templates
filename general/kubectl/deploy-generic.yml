@@ -1,0 +1,12 @@
+stages:
+  - deploy 
+
+deploy:
+  image: bitnami/kubctl:latest
+  stage: deploy
+  script: |
+    kubctl get deployment ${DEPLOY_NAME} || kubctl create deployment ${DEPLOY_NAME} --image=${CI_PROJECT_NAME:$OC_TMP_TAG}
+    kubctl rollout restart deploymnet/${DEPLOY_NAME} -n ${NAMESPACE}
+    #kubctl apply -f .ymls
+  tag:
+    - container

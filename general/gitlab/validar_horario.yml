@@ -1,0 +1,36 @@
+validar_horario:
+  stage: build
+  image: alpine:latest
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $H_EJECUCION'
+      when: on_success
+    - when: never
+  script:
+
+    - |
+      if [ "$CI_COMMIT_BRANCH" != "main" ]; then
+        echo "ℹ️ No es main. Validación de horario omitida."
+      fi
+
+      if [ -z "$H_EJECUCION" ]; then
+        echo "ℹ️ H_EJECUCION no definida. Validación de horario omitida."
+      else
+      
+      echo "⏰ Validando horario de ejecución ($H_EJECUCION)"
+
+      export TZ=America/Mexico_City
+
+      NOW_MIN=$((10#$(date +%H) * 60 + 10#$(date +%M)))
+
+      INICIO=$(echo "$H_EJECUCION" | cut -d'-' -f1 | tr -d ' ')
+      FIN=$(echo "$H_EJECUCION" | cut -d'-' -f2 | tr -d ' ')
+      INI_MIN=$((10#${INICIO%:*} * 60 + 10#${INICIO#*:}))
+      FIN_MIN=$((10#${FIN%:*} * 60 + 10#${FIN#*:}))
+
+      if [ "$NOW_MIN" -lt "$INI_MIN" ] || [ "$NOW_MIN" -gt "$FIN_MIN" ]; then
+        echo "🚫 Fuera del horario permitido ($H_EJECUCION)"
+        exit 1
+      fi
+
+      echo "✅ Horario permitido. Continuando job." 
+      fi

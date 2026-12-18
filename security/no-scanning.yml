@@ -1,0 +1,36 @@
+# Es para repositorios de puro resguardo de código.
+stages:
+  - test
+  - build
+  - deploy
+  
+include:
+  # General process
+  - local: /general/gitlab/prepare.yml
+  - local: /general/gitlab/auditoria.yml
+  - local: /general/gitlab/default-rules.yml
+  - local: /general/gitlab/rules-temporal.yml
+
+no-scanning:
+  stage: test
+  image: 
+    name: quay.ocp.banorte.com/base/jq-git-oc:latest
+  script:
+    - curl -o  gl-container-scanning-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fcontainer-scanning.json/raw?ref=main"
+   
+    - curl -o gl-dependency-scanning-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsca.json/raw?ref=main"
+    - jq . gl-dependency-scanning-report.json >/dev/null && echo "JSON VALIDO"
+    - cat gl-dependency-scanning-report.json | jq '.scan.type'
+    - curl -o gl-dast-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fdast.json/raw?ref=main"
+
+    - curl -o gl-sast-report.json -k -H "PRIVATE-TOKEN:$ACCESS_TOKEN" "$CI_API_V4_URL/projects/$ID_PROJECT_TEMPLATES/repository/files/scripts%2Fsast.json/raw?ref=main"
+    - ls -lstrah
+  artifacts:
+    when: always
+    reports:
+      sast: gl-sast-report.json
+      container_scanning: gl-container-scanning-report.json
+      dast: gl-dast-report.json
+      dependency_scanning: gl-dependency-scanning-report.json
+  tags: 
+    - $RUNNER_DOCKER

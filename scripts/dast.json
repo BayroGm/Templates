@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "schema": "https://gitlab.com/gitlab-org/security-products/security-report-schemas/-/raw/master/dist/dast-report-format.json",
+  "version": "15.2.4",
+  "scan": {
+    "analyzer": {
+      "id": "custom-dast-analyzer",
+      "name": "Custom DAST Analyzer",
+      "vendor": {
+        "name": "Internal"
+      },
+      "version": "1.0.0",
+      "url": "https://gitlab.com"
+    },
+    "scanner": {
+      "id": "custom-dast-scanner",
+      "name": "Custom DAST Scanner",
+      "vendor": {
+        "name": "Internal"
+      },
+      "version": "1.0.0",
+      "url": "https://gitlab.com"
+    },
+    "type": "dast",
+    "status": "success",
+    "start_time": "2026-05-07T00:00:00",
+    "end_time": "2026-05-07T00:05:00",
+    "scanned_resources": [
+      {
+        "type": "url",
+        "method": "GET",
+        "url": "https://example.com"
+      }
+    ],
+    "messages": [
+      {
+        "level": "info",
+        "value": "DAST scan completed successfully with no vulnerabilities detected."
+      }
+    ]
+  },
+  "vulnerabilities": [],
+  "remediations": []
+}

@@ -1,0 +1,15 @@
+.unit-test-flutter:
+  image: $BUILD_IMAGE_VERSION
+  variables:
+    GIT_STRATEGY: none
+    BUILD_IMAGE_VERSION: quay.ocp.banorte.com/base/flutter:latest
+  stage: build
+  script : 
+    - echo "Ejecutando Prueba"
+    - flutter test --coverage  
+  tags:
+    - $RUNNER_DOCKER
+  needs:
+    - job: prepare
+      optional: false
+  allow_failure: true

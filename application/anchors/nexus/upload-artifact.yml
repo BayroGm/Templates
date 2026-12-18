@@ -1,0 +1,7 @@
+.upload-artifact:
+    stage: deploy
+    script:
+        - |
+            ARTIFACT=$CI_PROJECT_DIR/*/target/*.ear
+            echo $Nexus_REPO_RAW$CI_COMMIT_REF_NAME/wlsdeploy/applications/
+            curl --fail -u $Nexus_REPO_USER:$Nexus_REPO_PASS --upload-file $ARTIFACT $Nexus_REPO_RAW$CI_COMMIT_REF_NAME/wlsdeploy/applications/

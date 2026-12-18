@@ -1,0 +1,1435 @@
+{
+  "status": "scanned",
+  "data": {
+    "Layer": {
+      "Name": "sha256:f8a96e0204d33aa56b08037c0c8e70a5174557b99ebf1ad3da01eb5ceb8312a5",
+      "ParentName": "",
+      "NamespaceName": "",
+      "IndexedByVersion": 4,
+      "Features": [
+        {
+          "Name": "dbus-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1:1.12.20-8.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "pcre",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "8.44-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "xz-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "5.2.5-8.el9_0",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "lz4-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.9.3-5.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libtool-ltdl",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.4.6-46.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "alternatives",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.24-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "javapackages-filesystem",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "6.4.0-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "java-21-openjdk-headless",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1:21.0.7.0.6-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libffi",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.4.2-8.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "grep",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.6-5.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "python3-setuptools-wheel",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "53.0.0-13.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "ncurses-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "6.2-10.20210508.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "fonts-filesystem",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1:2.0.5-7.el9.1",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libksba",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.5.1-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "openjdk-21-runtime-ubi9-container",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1.22-1.1747241886",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "openldap",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.6.8-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libidn2",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.3.0-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gpgme",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.15.1-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "rpm",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.16.1.3-37.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "expat",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "2.5.0-5.el9_6",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "glibc-minimal-langpack",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.34-168.el9_6.14",
+          "BaseScores": [],
+          "CVEIds": [
+            "CVE-2025-4802"
+          ],
+          "Vulnerabilities": [
+            {
+              "Severity": "Medium",
+              "NamespaceName": "RHEL9-rhel-9",
+              "Link": "https://access.redhat.com/errata/RHSA-2025:8655 https://access.redhat.com/security/cve/CVE-2025-4802",
+              "FixedBy": "0:2.34-168.el9_6.19",
+              "Description": "The glibc packages provide the standard C libraries (libc), POSIX thread libraries (libpthread), standard math libraries (libm), and the name service cache daemon (nscd) used by multiple programs on the system. Without these libraries, the Linux system cannot function correctly.\n\nSecurity Fix(es):\n\n* glibc: static setuid binary dlopen may incorrectly search LD_LIBRARY_PATH (CVE-2025-4802)\n\nFor more details about the security issue(s), including the impact, a CVSS score, acknowledgments, and other related information, refer to the CVE page(s) listed in the References section.",
+              "Name": "RHSA-2025:8655: glibc security update (Moderate)",
+              "Metadata": {
+                "UpdatedBy": "RHEL9-rhel-9",
+                "RepoName": "cpe:/o:redhat:enterprise_linux:9::baseos",
+                "RepoLink": null,
+                "DistroName": "Red Hat Enterprise Linux Server",
+                "DistroVersion": "9",
+                "NVD": {
+                  "CVSSv3": {
+                    "Vectors": "",
+                    "Score": ""
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "Name": "python3",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.9.21-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libcap-ng",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.8.2-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libyaml",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.2.5-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "tar",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "2:1.34-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "redhat-release",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "9.6-0.1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "glibc",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.34-168.el9_6.14",
+          "BaseScores": [],
+          "CVEIds": [
+            "CVE-2025-4802"
+          ],
+          "Vulnerabilities": [
+            {
+              "Severity": "Medium",
+              "NamespaceName": "RHEL9-rhel-9",
+              "Link": "https://access.redhat.com/errata/RHSA-2025:8655 https://access.redhat.com/security/cve/CVE-2025-4802",
+              "FixedBy": "0:2.34-168.el9_6.19",
+              "Description": "The glibc packages provide the standard C libraries (libc), POSIX thread libraries (libpthread), standard math libraries (libm), and the name service cache daemon (nscd) used by multiple programs on the system. Without these libraries, the Linux system cannot function correctly.\n\nSecurity Fix(es):\n\n* glibc: static setuid binary dlopen may incorrectly search LD_LIBRARY_PATH (CVE-2025-4802)\n\nFor more details about the security issue(s), including the impact, a CVSS score, acknowledgments, and other related information, refer to the CVE page(s) listed in the References section.",
+              "Name": "RHSA-2025:8655: glibc security update (Moderate)",
+              "Metadata": {
+                "UpdatedBy": "RHEL9-rhel-9",
+                "RepoName": "cpe:/o:redhat:enterprise_linux:9::baseos",
+                "RepoLink": null,
+                "DistroName": "Red Hat Enterprise Linux Server",
+                "DistroVersion": "9",
+                "NVD": {
+                  "CVSSv3": {
+                    "Vectors": "",
+                    "Score": ""
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "Name": "libtasn1",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.16.0-9.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libnghttp2",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.43.0-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libsepol",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.6-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libuuid",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.37.4-21.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libsemanage",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.6-5.el9_6",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libverto",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.3.2-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "librhsm",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.0.3-9.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "pcre2",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "10.40-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "bzip2-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.0.8-10.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nss-sysinit",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.101.0-10.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "mpfr",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.1.0-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "langpacks-core-font-en",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.0-16.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "tzdata",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2025b-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "ubi9-minimal-container",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "9.5-1312.1747239127",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "cups-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1:2.3.3op2-33.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "npth",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.6-8.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gnupg2",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.3.3-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "ca-certificates",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2024.2.69_v8.0.303-91.4.el9_4",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "ubi9/openjdk-21-runtime",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1.22-1.1747241886",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libblkid",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.37.4-21.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libdnf",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.69.0-13.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "findutils",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1:4.8.0-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "p11-kit",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.25.3-3.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "lksctp-tools",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1.0.19-3.el9_4",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "setup",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.13.7-10.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libassuan",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.5.5-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libreport-filesystem",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.15.2-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libselinux",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.6-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "dnf-data",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.14.0-25.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "rootfiles",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "8.1-34.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "avahi-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "0.8-22.el9_6",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "cyrus-sasl-lib",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.1.27-21.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "librepo",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.14.5-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libusbx",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.0.26-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gnutls",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.8.3-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nss-util",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.101.0-10.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "lua",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "5.4.4-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libxcrypt",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.4.18-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "json-glib",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.6.6-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "microdnf",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.9.1-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "python3-pip-wheel",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "21.3.1-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "ubi9-minimal",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "9.5-1312.1747239127",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "lua-posix",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "35.0-8.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libattr",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.5.1-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libevent",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.1.12-8.el9_4",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libsolv",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.7.24-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "systemd-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "252-51.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gmp",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1:6.2.0-13.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gawk",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "5.1.0-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libpeas",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.30.0-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libmount",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.37.4-21.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "file-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "5.39-16.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nss-softokn-freebl",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.101.0-10.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nettle",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.10.1-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "basesystem",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "11-13.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libgpg-error",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.42-5.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "lua-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "5.4.4-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "crypto-policies-scripts",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "20250128-1.git5269e22.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libacl",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.3.1-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libgcc",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "11.5.0-5.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "tzdata-java",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "2025b-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libxml2",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.9.13-9.el9_6",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "rpm-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.16.1.3-37.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "ncurses-base",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "6.2-10.20210508.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "sed",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "4.8-9.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "dejavu-sans-fonts",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.37-18.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "langpacks-en",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.0-16.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libcurl-minimal",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "7.76.1-31.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libstdc++",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "11.5.0-5.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "readline",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "8.1-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "langpacks-core-en",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.0-16.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "crypto-policies",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "20250128-1.git5269e22.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "shadow-utils",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2:4.9-12.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nss-softokn",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.101.0-10.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "python3-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.9.21-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "krb5-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.21.1-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "alsa-lib",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "1.2.13-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "zlib",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.2.11-40.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "sqlite-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.34.1-7.el9_3",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "json-c",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.14-11.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "keyutils-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.6.3-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libmodulemd",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.13.0-2.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "filesystem",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.16-5.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "openssl-fips-provider",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.0.7-6.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "openssl-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1:3.2.2-6.el9_5.1",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libzstd",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.5.5-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "audit-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.1.5-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "coreutils-single",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "8.32-39.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nspr",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "4.35.0-17.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "popt",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.18-8.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "openssl-fips-provider-so",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.0.7-6.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "glib2",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.68.4-16.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libunistring",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.9.10-15.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "glibc-common",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.34-168.el9_6.14",
+          "BaseScores": [],
+          "CVEIds": [
+            "CVE-2025-4802"
+          ],
+          "Vulnerabilities": [
+            {
+              "Severity": "Medium",
+              "NamespaceName": "RHEL9-rhel-9",
+              "Link": "https://access.redhat.com/errata/RHSA-2025:8655 https://access.redhat.com/security/cve/CVE-2025-4802",
+              "FixedBy": "0:2.34-168.el9_6.19",
+              "Description": "The glibc packages provide the standard C libraries (libc), POSIX thread libraries (libpthread), standard math libraries (libm), and the name service cache daemon (nscd) used by multiple programs on the system. Without these libraries, the Linux system cannot function correctly.\n\nSecurity Fix(es):\n\n* glibc: static setuid binary dlopen may incorrectly search LD_LIBRARY_PATH (CVE-2025-4802)\n\nFor more details about the security issue(s), including the impact, a CVSS score, acknowledgments, and other related information, refer to the CVE page(s) listed in the References section.",
+              "Name": "RHSA-2025:8655: glibc security update (Moderate)",
+              "Metadata": {
+                "UpdatedBy": "RHEL9-rhel-9",
+                "RepoName": "cpe:/o:redhat:enterprise_linux:9::baseos",
+                "RepoLink": null,
+                "DistroName": "Red Hat Enterprise Linux Server",
+                "DistroVersion": "9",
+                "NVD": {
+                  "CVSSv3": {
+                    "Vectors": "",
+                    "Score": ""
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "Name": "libcom_err",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.46.5-7.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libsmartcols",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.37.4-21.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "bash",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "5.1.8-9.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "curl-minimal",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "7.76.1-31.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "nss",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "3.101.0-10.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "copy-jdk-configs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:ffe5d2bfdb0ace3b1b651e1b7dba9157eb3ef26e69104505886ac6fea9646780",
+          "Version": "4.0-3.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libcap",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.48-9.el9_2",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libsigsegv",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "2.13-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gdbm-libs",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1:1.23-1.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "pcre2-syntax",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "10.40-6.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "p11-kit-trust",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "0.25.3-3.el9_5",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "gobject-introspection",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.68.0-11.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libarchive",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "3.5.3-4.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        },
+        {
+          "Name": "libgcrypt",
+          "VersionFormat": "",
+          "NamespaceName": "",
+          "AddedBy": "sha256:802798577ba6c6c700f62c8287d991ec5f0bde98f6cbf6a4ea971bdaa5084e92",
+          "Version": "1.10.0-11.el9",
+          "BaseScores": [],
+          "CVEIds": [],
+          "Vulnerabilities": []
+        }
+      ]
+    }
+  }
+}
